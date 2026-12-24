@@ -21,12 +21,14 @@ export const evening = (n: Pick<Night, 'start' | 'end'>) => (n.end - n.start > 2
 
 /**
  * Before four in the morning "tonight" is the night going on, and the coming one
- * goes by its day. From four on the old night is "this morning" and the coming
- * one is "tonight", so today is never called by the name of its day.
+ * goes by its day. From four on the night that ends today is "this morning" and
+ * the coming one is "tonight", so today is never called by the name of its day.
+ * In polar night the coming one begins before noon. Its start does not tell it
+ * apart, since outlook() moves the start of a night going on to an hour ago.
  */
 export function word(n: Pick<Night, 'start' | 'end'>, now: number, clock: Clock): Word {
   const { hour, date } = clock(now);
-  if (n.start <= now) return hour >= 4 && hour < 12 ? 'morning' : 'tonight';
+  if (n.start <= now) return hour >= 4 && clock(n.end).date === date ? 'morning' : 'tonight';
   if (hour < 4) return clock(n.start).date === date && clock(n.start).hour < 6 ? 'tonight' : 'day';
   return clock(evening(n)).date === date ? 'tonight' : 'day';
 }

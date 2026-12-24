@@ -255,6 +255,11 @@ for (const [name, where, path, wrong, right] of [['hobart', -42.88, '147.33', /n
   } });
 }
 
+// In midwinter in the far north the coming night begins before noon, and is tonight all the same.
+for (const [lang, expect] of [['en', /^Look up tonight, \d\d:\d\d to \d\d:\d\d\./], ['sv', /^Titta uppåt i kväll, mellan \d\d:\d\d och \d\d:\d\d\./]]) {
+  await visit(`noon-${lang}`, { ...at('2026-12-27T10:15:00Z'), cloud: null, kp: steady('2026-12-27T09:00:00Z', 3.67), path: `/?at=69.73,30.05&name=Kirkenes&lang=${lang}`, expect });
+}
+
 // Nothing is drawn while nothing in view moves.
 const idle = (name, options, still = true) => visit(name, { ...active, ...options, then: async (p) => {
   await p.waitForTimeout(1500);

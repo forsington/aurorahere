@@ -104,6 +104,9 @@ body.start #headline { margin-top: 20px; }
   #drawn { bottom: calc(318px + env(safe-area-inset-bottom)); font-size: 13px; }
   body.nights #stamp { bottom: calc(172px + env(safe-area-inset-bottom)); }
 }
+@media (max-width: 640px) and (max-height: 620px) {
+  #drawn { bottom: calc(278px + env(safe-area-inset-bottom)); }
+}
 @media (max-height: 560px) {
   #strip { height: 130px; }
   #headline { font-size: 22px; margin-top: 4px; }

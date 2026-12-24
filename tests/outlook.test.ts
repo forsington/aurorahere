@@ -231,34 +231,59 @@ test('in the small hours the headline is about the night going on', () => {
   assert.match(sv.answer(a, night(sv)).detail, /^Titta (uppåt|mot \w+) på lördag kväll, mellan \d\d:\d\d och \d\d:\d\d\./);
 });
 
-test('by the clock at the place: today never goes by the name of its day, and one night has one name', () => {
+/** What a night is called, from the clock and its deepest hour alone, in no way that src/ui/nights.ts does it. */
+function called(n: Night, now: number, hourOf: (t: number) => number, dayOf: (t: number) => string): string {
+  const deep = n.slots.reduce((a, x) => (x.sun < a.sun ? x : a)).t, hour = hourOf(now);
+  if (deep <= now) return hour >= 4 && hour < 15 ? 'morning' : 'tonight';
+  if (deep - now < (hour < 4 ? 8 : 24) * HOUR) return 'tonight';
+  return dayOf(deep - 11 * HOUR).toLowerCase();
+}
+/** Each name of a night in a text, in order. */
+const NAMES = {
+  en: /this morning|for the morning|later tonight|tonight|rest of the night|(\w+) night(?= looks)|on (\w+) night/gi,
+  sv: /på morgonen|för morgonen|i kväll och i natt|senare i natt|i natt|i kväll|resten av natten|på (\S+) kväll|(\S+) kväll(?= ser)/gi,
+};
+const named = (text: string, lang: 'en' | 'sv') => [...text.matchAll(NAMES[lang])].map((m) => (m[1] ?? m[2] ?? (/morn|morg/i.test(m[0]) ? 'morning' : 'tonight')).toLowerCase());
+
+test('by the clock at the place: every night in the text goes by its right name', () => {
   const walks: [string, number, number, string, string, number, number][] = [
     ['Tromsø, January', 69.65, 18.96, 'Europe/Oslo', '2027-01-06T23:00:00Z', 2, 4], ['Umeå, March', 63.83, 20.26, 'Europe/Stockholm', '2027-03-19T23:00:00Z', 0.3, 5],
     ['Longyearbyen, no day', 78.22, 15.65, 'Europe/Oslo', '2027-01-06T23:00:00Z', 3, 3], ['Tromsø, no night', 69.65, 18.96, 'Europe/Oslo', '2027-06-20T22:00:00Z', 4, 4],
     ['Hobart, June', -42.88, 147.33, 'Australia/Hobart', '2027-06-09T14:00:00Z', 7, 8],
+    // Midwinter, when the coming night begins before noon.
+    ['Kirkenes, December', 69.73, 30.05, 'Europe/Oslo', '2026-12-26T23:00:00Z', 3.67, 3.67], ['Tromsø, December', 69.65, 18.96, 'Europe/Oslo', '2026-12-26T23:00:00Z', 3.67, 3.67],
+    ['Longyearbyen, December', 78.22, 15.65, 'Europe/Oslo', '2026-12-26T23:00:00Z', 3.67, 3.67], ['Utqiagvik, December', 71.29, -156.79, 'America/Anchorage', '2026-12-27T09:00:00Z', 3.67, 3.67],
   ];
-  for (const [place, lat, lon, zone, from, low, high] of walks) for (let q = 0; q < 48; q++) {
-    const now = day(from) + (q * HOUR) / 2;
+  let names = 0;
+  for (const [place, lat, lon, zone, from, low, high] of walks) for (let q = 0; q < 96; q++) {
+    if (q % 4 && (q < 40 || q > 51)) continue; // every quarter around noon, else every hour
+    const now = day(from) + (q * HOUR) / 4;
     const kp = Array.from({ length: 40 }, (_, i) => ({ t: day(from) + (i - 9) * 3 * HOUR, kp: i < 13 ? low : high, forecast: i > 8 }));
-    const all = outlook({ lat, lon, now, live: null, kp, clouds: [], count: 2 }), a = answer(all, now)!;
-    for (const s of [en, sv]) {
-      const f = (o: Intl.DateTimeFormatOptions, t: number) => new Intl.DateTimeFormat(s.locale, { timeZone: zone, ...o }).format(t);
-      const time = (t: number) => f({ hour: '2-digit', minute: '2-digit', hourCycle: 'h23' }, quarter(t)), clock: Clock = (t) => ({ hour: Number(f({ hour: '2-digit', hourCycle: 'h23' }, t).slice(0, 2)), date: f({ day: 'numeric', month: 'long' }, t) });
-      const { headline, detail } = s.answer(a, { time, past: false, south: lat < 0, word: (i) => word(all[i], now, clock), night: (i) => { const d = f({ weekday: 'long' }, evening(all[i])); return s === en ? `${d} night` : `${d[0].toUpperCase()}${d.slice(1)} kväll`; } });
-      const text = `${headline} ${detail}`, hour = clock(now).hour, today = f({ weekday: 'long' }, now), what = `${place} ${time(now)}: ${text}`;
-      if (process.env.WALK && q % 2 === 0) console.log(what);
+    const plain = outlook({ lat, lon, now, live: null, kp, clouds: [], count: 2 });
+    for (const all of [plain, overcast(plain, [{ t: now - 48 * HOUR, cover: 0.97 }, { t: now + 96 * HOUR, cover: 0.97 }])]) for (const s of [en, sv]) {
+      const a = answer(all, now)!, f = (o: Intl.DateTimeFormatOptions, t: number) => new Intl.DateTimeFormat(s.locale, { timeZone: zone, ...o }).format(t);
+      const hourOf = (t: number) => Number(f({ hour: '2-digit', hourCycle: 'h23' }, t).slice(0, 2)), dayOf = (t: number) => f({ weekday: 'long' }, t);
+      const time = (t: number) => f({ hour: '2-digit', minute: '2-digit', hourCycle: 'h23' }, quarter(t)), clock: Clock = (t) => ({ hour: hourOf(t), date: f({ day: 'numeric', month: 'long' }, t) });
+      const { headline, detail } = s.answer(a, { time, past: false, south: lat < 0, word: (i) => word(all[i], now, clock), night: (i) => { const d = dayOf(evening(all[i])); return s === en ? `${d} night` : `${d[0].toUpperCase()}${d.slice(1)} kväll`; } });
+      const text = `${headline} ${detail}`, hour = hourOf(now), what = `${place} ${time(now)}: ${text}`;
+      if (process.env.WALK) console.log(what);
       assert.doesNotMatch(text, /undefined/);
       for (const [x] of text.matchAll(/\d\d:\d\d/g)) assert.match(x, /:(00|15|30|45)$/, what);
-      if (hour >= 4) {
-        assert.ok(!text.toLowerCase().includes(today.toLowerCase()), what);
-        // What is over or nearly so is the morning, and what comes is tonight: not both in one word.
-        if (hour < 11 && /^(Nothing more|Inget mer)/.test(headline)) assert.match(headline, /this morning|på morgonen/, what);
-      } else if (/^(Nothing more|Inget mer)/.test(headline)) assert.match(detail, s === en ? /on \w+ night/ : /på \S+ kväll/, what);
-      const named = (s === en ? / on (\S+) night/ : / på (\S+) kväll/).exec(text)?.[1];
-      if (named) assert.equal(named.toLowerCase(), today.toLowerCase(), what); // the coming night, before four
-      assert.ok(!(/(tonight|i natt)\.$/.test(headline) && /^(Look \w+ tonight|Titta [\wåäö ]+ i (kväll|natt))/.test(detail)), what);
+      // The name of each night that the text speaks of, and no other. "Now, until" needs none.
+      const nights = [...(a.rest ? [0] : []), a.night, ...(a.better !== null ? [a.better] : [])], right = nights.map((i) => called(all[i], now, hourOf, dayOf)), got = named(text, s.code);
+      if (/ (now|nu)(,|\.| )/.test(headline.replace('nu på morgonen', '')) && got.length === right.length - 1) right.splice(a.rest ? 1 : 0, 1);
+      assert.deepEqual(got, right, what);
+      names += got.length;
+      // By day in the dark season it speaks of the night to come, not of the dawn.
+      if (hour >= 4 && !place.includes('no night')) assert.doesNotMatch(text, /not get dark|inte tillräckligt mörkt/, what);
+      // This morning is before noon, and so is every hour told of it. Today goes by no weekday from four on.
+      if (got.includes('morning')) assert.ok(hour >= 4 && hour < 12, what);
+      const first = /^(?:Look|Titta)[^.]*(?:this morning|på morgonen)[^.]*/.exec(text)?.[0] ?? '';
+      for (const [x] of first.matchAll(/\d\d:\d\d/g)) assert.ok(x < '12:00', what);
+      if (hour >= 4) assert.ok(!text.toLowerCase().includes(dayOf(now).toLowerCase()), what);
     }
   }
+  assert.ok(names > 1000, `${names}`);
 });
 
 test('the sentence points where the sky is brightest, from Kp 0 to 9 at every reference place', () => {

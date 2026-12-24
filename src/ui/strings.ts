@@ -156,6 +156,8 @@ export const en: Strings = {
     const range = `${time(a.from)} to ${time(a.to)}`, single = brief(a.from, a.to);
     const later = a.better !== null && `${word(a.better) === 'tonight' ? 'Tonight' : night(a.better)} looks better${a.betterClear ? '' : ', if it is clear'}.`;
     const el = five(a.el), top = five(a.top), full = fills(a);
+    // Under the polar night it can be dark enough at an hour that nobody calls tonight.
+    const day = (t: number) => (/^1[2-5]/.test(time(t)) ? ' in the afternoon' : '');
     if (past) {
       const clear = 'Cloud is left out here.';
       if (a.outcome === 'light') return { headline: 'It did not get dark enough here.', detail: '' };
@@ -204,13 +206,13 @@ export const en: Strings = {
     if (a.outcome === 'faint' || a.doubt) {
       return {
         headline: a.doubt === 'moon' ? `Moonlight will probably wash it out ${when}.` : when.startsWith('for') ? 'It may still show faintly tonight.' : `It may show faintly ${when}.`,
-        detail: join(odds, `Best ${a.now && a.at - a.from < 1800000 ? 'now' : `around ${time(a.at)}`}, ${a.el >= 60 ? 'high overhead' : full ? 'when it should reach overhead' : `about ${el} degrees up in the ${dir}`}.`, a.cloud === 'some' && 'Cloud may hide it.', a.moon && a.doubt !== 'moon' && 'Moonlight makes it harder.', later),
+        detail: join(odds, `Best ${a.now && a.at - a.from < 1800000 ? 'now' : `around ${time(a.at)}${day(a.at)}`}, ${a.el >= 60 ? 'high overhead' : full ? 'when it should reach overhead' : `about ${el} degrees up in the ${dir}`}.`, a.cloud === 'some' && 'Cloud may hide it.', a.moon && a.doubt !== 'moon' && 'Moonlight makes it harder.', later),
       };
     }
     if (a.outcome === 'camera') {
       return {
         headline: `Probably too faint for the eye ${when}.`,
-        detail: join(`A camera may catch a glow${full ? ' overhead' : `${a.el < 25 ? ' low' : ''} in the ${dir}`} ${a.now ? 'now' : `around ${time(a.at)}`}${sky ? `, ${sky}` : ''}.`, a.cloud === 'some' && 'Cloud may hide it.', later),
+        detail: join(`A camera may catch a glow${full ? ' overhead' : `${a.el < 25 ? ' low' : ''} in the ${dir}`} ${a.now ? 'now' : `around ${time(a.at)}${day(a.at)}`}${sky ? `, ${sky}` : ''}.`, a.cloud === 'some' && 'Cloud may hide it.', later),
       };
     }
     return {
@@ -282,7 +284,7 @@ export const sv: Strings = {
   answer(a, tell) {
     const { time, night, word, past } = tell, morning = word(a.night) === 'morning', byDay = word(a.night) === 'day';
     const sken = lightsOf(tell.south).sv;
-    const hour = (t: number) => Number(time(t).slice(0, 2)), late = (t: number) => hour(t) >= 15;
+    const hour = (t: number) => Number(time(t).slice(0, 2)), late = (t: number) => hour(t) >= 12, day = (t: number) => (hour(t) >= 12 && hour(t) < 16 ? ' på eftermiddagen' : '');
     const dir = SV_DIR[compassPoint(a.az)], single = brief(a.from, a.to);
     const range = `mellan ${time(a.from)} och ${time(a.to)}`;
     const later = a.better !== null && `${word(a.better) === 'tonight' ? 'I kväll' : night(a.better)} ser bättre ut${a.betterClear ? '' : ', om det är klart'}.`;
@@ -337,13 +339,13 @@ export const sv: Strings = {
     if (a.outcome === 'faint' || a.doubt) {
       return {
         headline: a.doubt === 'moon' ? `Månljuset dränker det troligen ${when}.` : when.startsWith('under') ? 'Det kan ännu synas svagt i natt.' : `Det kan synas svagt ${when}.`,
-        detail: join(odds, `Bäst ${a.now && a.at - a.from < 1800000 ? 'nu' : `omkring ${time(a.at)}`}, ${a.el >= 60 ? 'högt över dig' : full ? 'då det bör nå rakt över dig' : `omkring ${el} grader upp i ${dir}`}.`, a.cloud === 'some' && 'Moln kan dölja det.', a.moon && a.doubt !== 'moon' && 'Månljuset gör det svårare.', later),
+        detail: join(odds, `Bäst ${a.now && a.at - a.from < 1800000 ? 'nu' : `omkring ${time(a.at)}${day(a.at)}`}, ${a.el >= 60 ? 'högt över dig' : full ? 'då det bör nå rakt över dig' : `omkring ${el} grader upp i ${dir}`}.`, a.cloud === 'some' && 'Moln kan dölja det.', a.moon && a.doubt !== 'moon' && 'Månljuset gör det svårare.', later),
       };
     }
     if (a.outcome === 'camera') {
       return {
         headline: `Troligen för svagt för ögat ${when}.`,
-        detail: join(`En kamera kan kanske fånga ett sken${full ? ' rakt ovanför' : `${a.el < 25 ? ' lågt' : ''} i ${dir}`} ${a.now ? 'nu' : `omkring ${time(a.at)}`}${sky ? `, ${sky}` : ''}.`, a.cloud === 'some' && 'Moln kan dölja det.', later),
+        detail: join(`En kamera kan kanske fånga ett sken${full ? ' rakt ovanför' : `${a.el < 25 ? ' lågt' : ''} i ${dir}`} ${a.now ? 'nu' : `omkring ${time(a.at)}${day(a.at)}`}${sky ? `, ${sky}` : ''}.`, a.cloud === 'some' && 'Moln kan dölja det.', later),
       };
     }
     return {

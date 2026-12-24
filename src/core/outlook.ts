@@ -250,7 +250,9 @@ export function answer(all: Night[], now: number): Answer | null {
   const late = going && deepest.t <= now + STEP && all[0].end - now < 8 * HOUR;
   // When nothing is left of this night and the next one has something, tell of both.
   const hope = left.some((x) => (byEye(x) || x.outcome === 'faint') && open(x));
-  const i = all[1] && all[0].end - now < 5 * HOUR && !hope && windows[1] ? 1 : 0;
+  // In the long dawn of polar night nothing dark is left of this night, and it is not the season that is light.
+  const done = !left.length && all[0].start <= now && !!all[1] && Math.min(...all[1].slots.map((x) => x.sun)) < -9;
+  const i = done || (all[1] && all[0].end - now < 5 * HOUR && !hope && windows[1]) ? 1 : 0;
   const rest = i === 0 || !left.length ? null : left.some((x) => byEye(x) || x.outcome === 'faint') ? 'cloud' : 'nothing';
   const dark = ahead(all[i], now), known = dark.filter((x) => x.outcome !== 'unknown');
   let better: number | null = null;

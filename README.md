@@ -14,7 +14,7 @@ Then open http://localhost:5313. It speaks English and Swedish (`?lang=sv`).
 
 NOAA publishes a live map of the aurora. Most sites show that map. This one puts you under it.
 
-For every direction in your sky, it follows the line of sight through the glowing layer, 100 to 330 km up, goes down the magnetic field line from each point, and reads NOAA's value where it lands. Adding it all together, with the air in between, gives the brightness of that part of the sky.
+For every direction in your sky, it follows the line of sight through the glowing layer, about 90 to 330 km up, goes down the magnetic field line from each point, and reads NOAA's value where it lands. Adding it all together, with the air in between, gives the brightness of that part of the sky.
 
 NOAA's value is an average over about a hundred kilometres, and real aurora gathers in folded sheets and rays. So the light is shared out that way: one plain arc on a quiet night, rayed arcs when it is active, many folds in a storm. The sheets run along magnetic latitude and the rays along the field, which is why they meet above you when it is overhead. `npm run smoke` checks that this only moves the light about. The plain average is a switch in the info panel, and `structure` in `src/config.ts`.
 
@@ -86,7 +86,7 @@ The Kp from which each place first gets an answer, on a dark night without a Moo
 | Hobart | 2.9 | 6.7 | 6.9 | -0.3 | 4 |
 | Queenstown | 3.7 | 7.4 | 7.3 | +0.2 | not listed |
 
-NOAA's view line is equation 2 of [Case and others, 2016](https://doi.org/10.1002/2015SW001320), laid on the same fitted oval, with its peak looked for every tenth of a degree. The worst miss is 1.7, in Umeå, where NOAA's rule is unsteady: with whole degrees it says 2.5, with half degrees 0. The test fails at 1.85 either way. The aim was 1.5, and that cannot be had with room to spare: Winnipeg at Kp 4.7 has more light at every height than Umeå at Kp 2, yet NOAA's rule starts at 6.2 in the one and 0.7 in the other. With this oval, any rule that goes by brightness misses one of them by about 1.45 or more.
+NOAA's view line is equation 2 of [Case and others, 2016](https://doi.org/10.1002/2015SW001320), laid on the same fitted oval, with its peak looked for every tenth of a degree. The worst miss is 1.7, in Umeå, where NOAA's rule is unsteady: with whole degrees it says 2.5, with half degrees 0. The test fails at 1.85 either way, and that bound rests on the unsteady 0.7 in Umeå. The aim was 1.5, and that cannot be had with room to spare: Winnipeg at Kp 4.7 has more light at every height than Umeå at Kp 2, yet NOAA's rule starts at 6.2 in the one and 0.7 in the other. With this oval and NOAA's rule taken in tenths of a degree, any rule that goes by brightness misses one of them by about 1.45 or more. With whole degrees that argument falls.
 
 [SpaceWeatherLive's list](https://www.spaceweatherlive.com/en/help/the-kp-index.html) gives the Kp for a reasonable chance with a clear view to the horizon. It is more generous than this page nearly everywhere, by up to 3.7 in Chicago, and does not say how it was made.
 

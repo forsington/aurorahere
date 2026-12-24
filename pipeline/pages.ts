@@ -9,7 +9,7 @@ import { KpOval, nearOval } from '../src/core/oval.ts';
 import { fills } from '../src/core/outlook.ts';
 import { SUBSTANTIAL, glow } from '../src/core/sky.ts';
 import { DAY, HOUR, NIGHT, choose, type P, type Seen } from './choose.ts';
-import { FMI } from './record.ts';
+import { FMI, thirds } from './record.ts';
 import { lightsOf } from '../src/ui/strings.ts';
 
 const root = new URL('../', import.meta.url), dist = new URL('dist/', root);
@@ -78,7 +78,7 @@ function words(p: P, x: Row, sv: boolean) {
       out.push(first.kp <= 1 ? `Från ${n} kan ${sken}et vara starkt nog för ögat redan från Kp ${num(first.kp)}, enligt den här modellen.` : `Från ${n} blir ${sken}et starkt nog för ögat vid ungefär Kp ${num(first.kp)}, enligt den här modellen.`);
       if (above !== null && above <= first.kp) out.push(first.el >= 60 ? 'Då står det högt upp på himlen.' : 'Då når det ända upp rakt över dig.');
       else out.push(`Då är det starkast omkring ${fives(first.el)} grader upp i ${way(first.az)}.${above !== null ? ` Från ungefär Kp ${num(above)} når det rakt över dig.` : ' Rakt över dig når det inte ens vid Kp 9.'}`);
-      if (nights) out.push(`Åren ${range[0]} till ${range[1]} var Kp så högt i minst en timme under ${share(nights.all, true)} mörka nätter. Bästa året var ${nights.high[0]}, med ${share(nights.high[1], false)} sådana nätter av hundra, och det sämsta ${nights.low[0]}, med ${share(nights.low[1], false)}. ${gap}`);
+      if (nights) out.push(`Åren ${range[0]} till ${range[1]} var Kp högt nog för ögat, ungefär ${num(first.kp)} eller mer, i minst en timme under ${share(nights.all, true)} mörka nätter. Bästa året var ${nights.high[0]}, med ${share(nights.high[1], false)} ${Math.round(nights.high[1]) <= 1 ? 'sådan natt' : 'sådana nätter'} av hundra, och det sämsta ${nights.low[0]}, med ${share(nights.low[1], false)}. ${gap}`);
       if (five && first.kp < 5 && !fills(five)) out.push(`I en mindre geomagnetisk storm, Kp 5, är det starkast omkring ${fives(five.el)} grader upp i ${way(five.az)}${five.top > five.el + 10 ? ` och når upp till ${fives(five.top)} grader` : ''}.`);
     }
     out.push(`${allDay ? `Vid midvinter är det mörkt nog dygnet runt, och vid vårdagjämningen ungefär ${num(equinox)} timmar per natt.` : `Mörkt nog är det ungefär ${num(winter)} timmar per natt vid midvinter och ${num(equinox)} vid vårdagjämningen.`} ${season ? `Mellan ungefär ${season[0]} och ${season[1]} är himlen för ljus.` : 'Även mitt i sommaren blir det mörkt nog en stund.'}`);
@@ -91,7 +91,7 @@ function words(p: P, x: Row, sv: boolean) {
     out.push(first.kp <= 1 ? `From ${n} the ${which} can be bright enough for the eye from as low as Kp ${num(first.kp)}, by this model.` : `From ${n} the ${which} become bright enough for the eye at about Kp ${num(first.kp)}, by this model.`);
     if (above !== null && above <= first.kp) out.push(first.el >= 60 ? 'They then stand high in the sky.' : 'They then reach overhead.');
     else out.push(`They are then brightest about ${fives(first.el)} degrees up in the ${way(first.az)}.${above !== null ? ` From about Kp ${num(above)} they reach overhead.` : ' Not even Kp 9 brings them overhead.'}`);
-    if (nights) out.push(`From ${range[0]} to ${range[1]} Kp was that high for at least an hour on ${share(nights.all, true)} dark nights. The best year was ${nights.high[0]}, with ${share(nights.high[1], false)} such nights in a hundred, and the worst ${nights.low[0]}, with ${share(nights.low[1], false)}. ${gap}`);
+    if (nights) out.push(`From ${range[0]} to ${range[1]} Kp was high enough for the eye, about ${num(first.kp)} or more, for at least an hour on ${share(nights.all, true)} dark nights. The best year was ${nights.high[0]}, with ${share(nights.high[1], false)} such ${Math.round(nights.high[1]) <= 1 ? 'night' : 'nights'} in a hundred, and the worst ${nights.low[0]}, with ${share(nights.low[1], false)}. ${gap}`);
     if (five && first.kp < 5 && !fills(five)) out.push(`In a minor geomagnetic storm, Kp 5, they are brightest about ${fives(five.el)} degrees up in the ${way(five.az)}${five.top > five.el + 10 ? `, reaching ${fives(five.top)} degrees` : ''}.`);
   }
   out.push(`${allDay ? `At midwinter it is dark enough all day and night, and at the ${south ? 'autumn' : 'spring'} equinox for about ${num(equinox)} hours a night.` : `It is dark enough for about ${num(winter)} hours a night at midwinter and ${num(equinox)} at the ${south ? 'autumn' : 'spring'} equinox.`} ${season ? `From about ${season[0]} to ${season[1]} the sky stays too light.` : 'Even at midsummer it gets dark enough for a while.'}`);
@@ -120,6 +120,25 @@ function check(p: P, s: Seen | null, over: boolean | null) {
   if (up > max) { max = up; el = 90; }
   if (there < 0.8 * max || Math.abs(s.el - el) > 8 || (el < 60 && turn > 35 && there < 0.9 * max)) throw new Error(`${p.name}, Kp ${s.kp}: the page says ${s.el} degrees up at ${s.az}, the model is brightest ${el} up at ${az}`);
   if (over !== null && over !== (up >= max * SUBSTANTIAL || s.el >= 60) && Math.abs(up / max - SUBSTANTIAL) > 0.03) throw new Error(`${p.name}, Kp ${s.kp}: overhead is ${over ? '' : 'not '}said, and holds ${(up / max).toFixed(2)} of the brightest`);
+}
+/** The share of days in the record on which Kp reached this, in per cent. */
+const record3 = thirds(), reached = new Map<number, number>();
+function days(kp: number): number {
+  let n = reached.get(kp);
+  if (n === undefined) {
+    let hit = 0;
+    for (let d = 0; d < record3.length; d += 8) if (record3.subarray(d, d + 8).some((x) => x >= kp * 3)) hit++;
+    reached.set(kp, (n = (800 * hit) / record3.length));
+  }
+  return n;
+}
+/** The sentence with the nights must name the Kp they were counted for, and that Kp must be common enough for them. */
+function checkCount(p: P, x: Row, text: string) {
+  if (!x.nights || !x.first) return;
+  const said = /(?:for the eye, about|för ögat, ungefär) ([\d.,]+) (?:or more|eller mer)/.exec(text)?.[1], kp = Number(said?.replace(',', '.'));
+  if (!said || kp !== x.first.kp) throw new Error(`${p.name}: the nights are for Kp ${x.first.kp}, and the page says ${said ?? 'none'}`);
+  // An hour needs half a step less at some times of the year, and a night takes in parts of two days.
+  if (x.nights.all > 1.5 * days(kp - 0.5) + 0.5) throw new Error(`${p.name}: ${x.nights.all} nights in a hundred, but Kp ${kp} came on ${days(kp).toFixed(1)} days in a hundred`);
 }
 const shell = readFileSync(new URL('index.html', dist), 'utf8');
 const site = config.siteUrl.replace(/\/$/, '');
@@ -161,6 +180,7 @@ for (const [s, p] of chosen) {
   const slug = { sv: s, en: s === 'goteborg' ? 'gothenburg' : s }, path = { sv: `/sv/platser/${slug.sv}/`, en: `/places/${slug.en}/` };
   for (const lang of swedish ? (['en', 'sv'] as const) : (['en'] as const)) {
     const w = words(p, x, lang === 'sv');
+    checkCount(p, x, w.out.join(' '));
     if (lang === 'en') {
       // Two places a little apart can come out the same to the last figure: the larger one keeps the page.
       const text = w.out.join(' ').split(esc(w.short)).join('');
