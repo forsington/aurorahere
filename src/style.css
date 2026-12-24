@@ -82,6 +82,8 @@ dialog a:hover, #tour:hover { text-decoration-color: currentColor; color: var(--
 .switch[aria-checked="true"] i { background: rgba(214, 223, 232, .5); }
 .switch[aria-checked="true"] i::after { transform: translateX(12px); }
 
+#headline, #detail { width: fit-content; }
+
 @media (max-width: 640px) {
   :root { --edge: 16px; }
   #say { top: calc(max(10px, env(safe-area-inset-top)) + 40px); }

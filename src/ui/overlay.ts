@@ -10,6 +10,7 @@ const FIGURES: { en: string; sv: string; path: [number, number][]; label: number
   { en: 'Orion', sv: 'Orion', label: 3, path: [[88.79, 7.41], [85.19, -1.94], [84.05, -1.2], [83, -0.3], [81.28, 6.35], [88.79, 7.41]] },
   { en: 'Northern Cross', sv: 'Norra korset', label: 1, path: [[310.36, 45.28], [305.56, 40.26], [299.08, 35.08], [292.68, 27.96]] },
   { en: 'Southern Cross', sv: 'Södra korset', label: 0, path: [[187.79, -57.11], [186.65, -63.1]] },
+  { en: '', sv: '', label: 0, path: [[191.93, -59.69], [183.79, -58.75]] },
 ];
 const POLARIS: [number, number] = [37.95, 89.26];
 
@@ -23,6 +24,7 @@ export interface Marks {
   stars: V3[];
   starLight: number; // 0 when the sky is too bright for figures
   limit: [number, number][][];
+  avoid: DOMRect[]; // text over the sky; star figures stay out from under it
   floor: number; // marks stop here, above the strip
   s: Strings;
 }
@@ -38,6 +40,7 @@ export function drawMarks(g: CanvasRenderingContext2D, m: Marks) {
     // Star figures, faint, only where they are above the horizon.
     const turn = (ra: number, dec: number): V3 => { const d = vec(dec, ra); return m.stars.map((r) => dot(r, d)) as V3; };
     const lum = m.starLight * near;
+    const under = (x: number, y: number) => m.avoid.some((r) => r.width && x > r.left - 90 && x < r.right + 10 && y > r.top - 10 && y < r.bottom + 14);
     if (lum > 0.05) {
       g.strokeStyle = `rgba(190,205,225,${0.17 * lum})`;
       g.lineWidth = 1;
@@ -45,7 +48,7 @@ export function drawMarks(g: CanvasRenderingContext2D, m: Marks) {
       g.textAlign = 'left';
       for (const fig of FIGURES) {
         const pts = fig.path.map(([ra, dec]) => { const d = turn(ra, dec); return { p: project(v, d), el: azEl(f, d).el }; });
-        if (pts.some((q) => q.el < 4 || !q.p)) continue;
+        if (pts.some((q) => q.el < 4 || !q.p || under(q.p.x, q.p.y))) continue;
         g.beginPath();
         pts.forEach((q, i) => (i ? g.lineTo(q.p!.x, q.p!.y) : g.moveTo(q.p!.x, q.p!.y)));
         g.stroke();
@@ -53,7 +56,7 @@ export function drawMarks(g: CanvasRenderingContext2D, m: Marks) {
         g.fillText(fig[s.code], pts[fig.label].p!.x + 9, pts[fig.label].p!.y - 7);
       }
       const pole = turn(...POLARIS), at = project(v, pole);
-      if (at && azEl(f, pole).el > 4) {
+      if (at && azEl(f, pole).el > 4 && !under(at.x, at.y)) {
         g.fillStyle = `rgba(190,205,225,${0.42 * lum})`;
         g.fillText(s.code === 'sv' ? 'Polstjärnan' : 'Polaris', at.x + 8, at.y + 4);
       }

@@ -398,6 +398,7 @@ function paint() {
   g.setTransform(dpr, 0, 0, dpr, 0, 0);
   drawMarks(g, {
     view: v, ground, w, h, home, stars, limit: state.limit, s, floor: h - strip,
+    avoid: ['place', 'headline', 'detail', 'tools'].map((id) => $(id).getBoundingClientRect()),
     starLight: clamp(1.3 - Math.log2(glowSky / 0.9) / 7, 0, 1) * (1 - cloud * 0.8),
     best: slot && slot.outcome !== 'none' && slot.outcome !== 'light' && slot.outcome !== 'overhead' && slot.look.el < 60 ? { az: slot.look.az, el: slot.look.el } : null,
   });

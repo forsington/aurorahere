@@ -26,42 +26,42 @@ PREFIX ps: <http://www.wikidata.org/prop/statement/>
 PREFIX pq: <http://www.wikidata.org/prop/qualifier/>
 PREFIX wd: <http://www.wikidata.org/entity/>
 PREFIX wdt: <http://www.wikidata.org/prop/direct/>
+PREFIX hint: <http://www.bigdata.com/queryHints#>
 PREFIX rdfs: <http://www.w3.org/2000/01/rdf-schema#>
 """
-# Three small questions instead of one large one: the service limits query time.
-VISUAL = """SELECT ?s ?ra ?dec ?mag WHERE {
-  ?m pq:P1227 wd:Q4892529 ; ps:P1215 ?mag . FILTER(?mag < 6.7)
-  ?s p:P1215 ?m ; wdt:P6257 ?ra ; wdt:P6258 ?dec . }"""
-BLUE = """SELECT ?s ?bmag WHERE {
-  ?m pq:P1227 wd:Q6746395 ; ps:P1215 ?bmag . FILTER(?bmag < 9)
-  ?s p:P1215 ?m . }"""
-KIND = """SELECT ?s ?name ?kind WHERE {
-  ?m pq:P1227 wd:Q4892529 ; ps:P1215 ?mag . FILTER(?mag < 6.7)
-  ?s p:P1215 ?m ; rdfs:label ?name . FILTER(LANG(?name)="en")
-  OPTIONAL { ?s wdt:P31 ?kind . VALUES ?kind { wd:Q318 wd:Q11276 wd:Q22247 wd:Q168845 wd:Q11387 wd:Q3937 wd:Q42372 wd:Q1931185 wd:Q204194 wd:Q83373 } } }"""
+# One slice of magnitude at a time: the service stops any query after a minute.
+EDGES = [-2, 3, 4, 4.5, 5, 5.3, 5.6, 5.8, 6, 6.2, 6.4, 6.55]
+SLICE = """SELECT ?s ?name ?ra ?dec ?mag ?bmag ?kind WHERE {
+  hint:Query hint:optimizer "None" .
+  ?m ps:P1215 ?mag . hint:Prior hint:rangeSafe true . FILTER(?mag >= LOW && ?mag < HIGH)
+  ?m pq:P1227 wd:Q4892529 .
+  ?s p:P1215 ?m ; wdt:P6257 ?ra ; wdt:P6258 ?dec .
+  OPTIONAL { ?s rdfs:label ?name . FILTER(LANG(?name) = "en") }
+  OPTIONAL { ?s p:P1215 ?b . ?b pq:P1227 wd:Q6746395 ; ps:P1215 ?bmag }
+  OPTIONAL { VALUES ?kind { wd:Q318 wd:Q11276 wd:Q22247 wd:Q168845 wd:Q11387 wd:Q3937 wd:Q42372 wd:Q1931185 wd:Q204194 wd:Q83373 } ?s wdt:P31 ?kind } }"""
 NOT_STARS = re.compile(r"^(SN|Nova|Venus|Blaze Star|Collinder|Jupiter|Mars|Saturn|Mercury|Moon|Sun|Uranus)\b|Galaxy|Cloud|Nebula|Cluster|NGC|Messier|Pleiades|Hyades|constellation|Supernova|Kepler's", re.I)
 
 
 WRONG_BAND = {"Q66477379", "Q66476621"}  # faint stars with a mislabelled magnitude
 
 
-def ask(query: str, name: str):
-    q = urllib.parse.urlencode({"query": PREFIXES + query, "action": "csv_export"})
-    return csv.DictReader(fetch("https://qlever.dev/api/wikidata?" + q, name, 5).open())
+def ask(low: float, high: float):
+    q = urllib.parse.urlencode({"query": PREFIXES + SLICE.replace("LOW", str(low)).replace("HIGH", str(high))})
+    return csv.DictReader(fetch("https://query.wikidata.org/sparql?" + q, f"stars-{low}-{high}.csv", 5, "text/csv").open())
 
 
 def main() -> None:
     vs, bs, info, names, drop = defaultdict(set), defaultdict(set), {}, {}, set()
-    item = lambda r: r["s"].rsplit("/", 1)[1]
-    for r in ask(VISUAL, "stars-v.csv"):
-        vs[item(r)].add(float(r["mag"]))
-        info[item(r)] = (float(r["ra"]), float(r["dec"]))
-    for r in ask(BLUE, "stars-b.csv"):
-        bs[item(r)].add(float(r["bmag"]))
-    for r in ask(KIND, "stars-kind.csv"):
-        names[item(r)] = r["name"]
-        if r["kind"]:
-            drop.add(item(r))
+    for low, high in zip(EDGES, EDGES[1:]):
+        for r in ask(low, high):
+            q = r["s"].rsplit("/", 1)[1]
+            vs[q].add(float(r["mag"]))
+            info[q] = (float(r["ra"]), float(r["dec"]))
+            names[q] = r["name"]
+            if r["bmag"]:
+                bs[q].add(float(r["bmag"]))
+            if r["kind"]:
+                drop.add(q)
     stars = []
     for q, mags in vs.items():
         if q in drop or q in WRONG_BAND or NOT_STARS.search(names.get(q, "")):
