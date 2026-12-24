@@ -49,7 +49,9 @@ const EN_DIR = ['north', 'northeast', 'east', 'southeast', 'south', 'southwest',
 const SV_DIR = ['norr', 'nordost', 'öster', 'sydost', 'söder', 'sydväst', 'väster', 'nordväst'];
 const compassPoint = (az: number) => Math.round((((az % 360) + 360) % 360) / 45) % 8;
 /** Degrees people can use: whole fives, and "under 5" is still about 5. */
-const five = (x: number) => Math.max(5, Math.round(x / 5) * 5);
+export const five = (x: number) => Math.max(5, Math.round(x / 5) * 5);
+/** 15 degrees is 1½ fists. */
+const whole = (d: number) => `${Math.floor(d / 10)}${d % 10 ? '½' : ''}`;
 export const outOfTen = (c: number) => Math.min(9, Math.max(c > 0.02 ? 1 : 0, Math.round(c * 10)));
 
 export const en: Strings = {
@@ -73,7 +75,7 @@ export const en: Strings = {
   morning: 'This morning',
   near: (n) => `Near ${n}`,
   compass: ['N', 'NE', 'E', 'SE', 'S', 'SW', 'W', 'NW'],
-  fists: (d) => `${d / 10} ${d === 10 ? 'fist' : 'fists'}, ${d}°`,
+  fists: (d) => (d === 5 ? 'Half a fist, 5°' : `${whole(d)} ${d === 10 ? 'fist' : 'fists'}, ${d}°`),
   chance: (n) => (n >= 9 ? '9 in 10' : n <= 0 ? 'no chance' : `${n} in 10`),
   cloud: 'cloud',
   viewLimit: 'Can be seen from here',
@@ -150,7 +152,7 @@ export const sv: Strings = {
   morning: 'Denna morgon',
   near: (n) => `Nära ${n}`,
   compass: ['N', 'NO', 'O', 'SO', 'S', 'SV', 'V', 'NV'],
-  fists: (d) => `${String(d / 10).replace('.', ',')} ${d === 10 ? 'knytnäve' : 'knytnävar'}, ${d}°`,
+  fists: (d) => (d === 5 ? 'En halv knytnäve, 5°' : `${whole(d)} ${d === 10 ? 'knytnäve' : 'knytnävar'}, ${d}°`),
   chance: (n) => (n >= 9 ? '9 av 10' : n <= 0 ? 'ingen chans' : `${n} av 10`),
   cloud: 'moln',
   viewLimit: 'Kan ses härifrån',

@@ -355,12 +355,11 @@ function tick(time: number) {
   // The sheets move slowly for as long as there is any light to move.
   if (!calm && known() && state.structure && renderer.power > 1) { age += dt / 1000; more = true; }
   if (state.sky && !flight) pace(dt);
-  paint(time);
+  paint();
   if (more) wake(); else last = 0;
 }
 
-let words = new DOMRect(), measured = -1e9;
-function paint(time = 0) {
+function paint() {
   const { w, h } = size, r = renderer!;
   if (cellsFor !== state.t) { fillCells(); cellsFor = state.t; }
   const strip = document.body.classList.contains('nights') ? $('strip').clientHeight + 18 : 0;
@@ -397,12 +396,10 @@ function paint(time = 0) {
   const g = marks.getContext('2d')!;
   const dpr = marks.width / w;
   g.setTransform(dpr, 0, 0, dpr, 0, 0);
-  if (home && time - measured > 200) { measured = time; words = $('detail').getBoundingClientRect(); }
   drawMarks(g, {
     view: v, ground, w, h, home, stars, limit: state.limit, s, floor: h - strip,
-    words: { right: words.right, bottom: words.bottom },
     starLight: clamp(1.3 - Math.log2(glowSky / 0.9) / 7, 0, 1) * (1 - cloud * 0.8),
-    best: slot && slot.outcome !== 'none' && slot.outcome !== 'light' ? { az: slot.look.az, top: slot.look.top } : null,
+    best: slot && slot.outcome !== 'none' && slot.outcome !== 'light' && slot.outcome !== 'overhead' && slot.look.el < 60 ? { az: slot.look.az, el: slot.look.el } : null,
   });
   if (strip) {
     strips.draw({
@@ -546,7 +543,12 @@ $('about').addEventListener('click', () => {
     sv: s.code === 'sv', now: Date.now(), made: g?.madeFrom ?? null, valid: g?.validAt ?? null,
     kpTo: L?.kp.length ? L.kp[L.kp.length - 1].t + 3 * HOUR : null,
     cloudFrom: state.clouds[0]?.t ?? null, cloudTo: state.clouds[state.clouds.length - 1]?.t ?? null,
-    speed: L?.speed ?? null, bz: L?.bz ?? null, replay: !!state.replay, notes,
+    speed: L?.speed ?? null, bz: L?.bz ?? null, replay: !!state.replay, notes, structure: state.structure,
+  });
+  $('average').addEventListener('click', () => {
+    state.structure = !state.structure;
+    $('average').setAttribute('aria-checked', String(!state.structure));
+    wake();
   });
   info.showModal();
 });
@@ -573,7 +575,8 @@ function item(text: string, act: () => void) {
 }
 async function replay(id: string | null) {
   if (id) {
-    const r = await loadReplay(id);
+    const r = await loadReplay(id).catch(() => null);
+    if (!r) return state.live ? undefined : void refresh();
     state.replay = { ...r, grids: r.frames.map((f) => new Grid(f.cells, f.t, f.made)) };
   } else state.replay = null;
   state.follow = !id;
@@ -632,18 +635,22 @@ async function start() {
   }
   resize();
   let saved: Place | null = null;
-  const at = params.get('at')?.split(',').map(Number) ?? document.documentElement.dataset.at?.split(',').map(Number);
+  const number = (x: string) => (x.trim() ? Number(x) : NaN);
+  const at = params.get('at')?.split(',').map(number) ?? document.documentElement.dataset.at?.split(',').map(Number);
   const name = params.get('name') ?? document.documentElement.dataset.name;
   if (!at) try { saved = JSON.parse(localStorage.getItem('place') ?? 'null'); } catch { /* ignore */ }
   void document.fonts.load('500 13px "Schibsted Grotesk Variable"').then(wake);
   const assets = loadAssets().then((a) => { renderer!.load(a); wake(); });
   const list2 = loadReplays().then((r) => { replays = r; }).catch(() => {});
-  if (params.has('replay')) { await list2; await replay(params.get('replay')!); } else await refresh();
+  const wanted = params.get('replay');
+  if (wanted) await list2;
+  if (wanted && replays.some((r) => r.id === wanted)) await replay(wanted); else await refresh();
   await assets;
-  if (at && at.length === 2 && at.every(Number.isFinite)) void goPoint(clamp(at[0], -90, 90), at[1], name, !params.has('at'));
-  else if (saved) void go(saved);
+  if (at && at.length === 2 && Math.abs(at[0]) <= 90 && Math.abs(at[1]) <= 180) void goPoint(at[0], at[1], name, !params.has('at'));
+  else if (saved && typeof saved.name === 'string' && Number.isFinite(saved.lat) && Number.isFinite(saved.lon)) void go(saved);
   setInterval(() => { if (!document.hidden) void refresh(); }, 5 * MIN);
   document.addEventListener('visibilitychange', () => { if (!document.hidden && Date.now() - (state.live?.at ?? 0) > 5 * MIN) void refresh(); });
 }
 void start();
-if (import.meta.env.DEV) Object.assign(window, { app: { state, wake, lift, setTime, sight, zoom, turn, get renderer() { return renderer; }, view: () => now2, field: () => fieldAt(inputs(), state.t) } });
+// A handle for tests/smoke.mjs.
+if (import.meta.env.DEV || params.has('probe')) Object.assign(window, { app: { state, wake, lift, setTime, sight, zoom, turn, get renderer() { return renderer; }, view: () => now2, field: () => fieldAt(inputs(), state.t) } });

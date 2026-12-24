@@ -15,6 +15,7 @@ export interface Facts {
   bz: number | null;
   replay: boolean;
   notes: string[];
+  structure: boolean;
 }
 
 const HOUR = 3600000;
@@ -48,8 +49,9 @@ ${rows && !f.replay ? `<div class="age">${rows}</div>` : ''}
 <p>${L('The solar wind, by satellites 1.5 million km towards the Sun.', 'Solvinden, av satelliter 1,5 miljoner km mot solen.')} ${wind}</p>
 <h3>${L('Modelled', 'Beräknat')}</h3>
 <p>${L(
-    'NOAA’s OVATION model turns the solar wind into a map of the aurora 30 to 90 minutes ahead. The view here places that glow 100 to 215 km up and works out how bright each direction looks from the ground, through the air. A real aurora has rays and curtains that move. This is the average they add up to.',
-    'NOAA:s modell OVATION gör om solvinden till en karta över norrskenet 30 till 90 minuter framåt. Vyn här lägger det skenet 100 till 215 km upp och räknar ut hur ljust varje riktning är från marken, genom luften. Ett riktigt norrsken har strålar och draperier som rör sig. Det här är medelvärdet av dem.')}</p>
+    'NOAA’s OVATION model turns the solar wind into a map of the aurora 30 to 90 minutes ahead. How bright it is, where and how high all come from there: the light is placed 100 to 330 km up and followed through the air to where you stand. The single curtains and rays are drawn to show how that light usually gathers. Where each one stands is not known.',
+    'NOAA:s modell OVATION gör om solvinden till en karta över norrskenet 30 till 90 minuter framåt. Hur ljust det är, var och hur högt kommer därifrån: ljuset läggs 100 till 330 km upp och följs genom luften till där du står. De enskilda draperierna och strålarna är ritade för att visa hur ljuset brukar samlas. Var de står vet ingen.')}</p>
+<p><button type="button" id="average" class="switch" role="switch" aria-checked="${!f.structure}"><i></i>${L('Show the plain average', 'Visa bara medelvärdet')}</button></p>
 <p>${L(
     'Your horizon is taken as flat and your site as dark. Street light hides faint aurora. “Can be seen” means at least 1 kilorayleigh, about as bright as the Milky Way, or more where moonlight or twilight competes. The line this gives usually lies a few degrees of latitude further from the pole than NOAA’s own view line, which a study of sightings found too cautious (Case and others, 2016).',
     'Horisonten räknas som platt och platsen som mörk. Gatljus döljer svagt norrsken. ”Kan ses” betyder minst 1 kilorayleigh, ungefär som Vintergatan, eller mer när månljus eller skymning konkurrerar. Gränsen hamnar oftast några breddgrader längre från polen än NOAA:s egen, som en studie av observationer fann för försiktig (Case med flera, 2016).')}</p>
@@ -57,8 +59,8 @@ ${rows && !f.replay ? `<div class="age">${rows}</div>` : ''}
 <p>${L(
     `Beyond three hours there is only NOAA’s Kp forecast. The oval for each Kp comes from a fit to ${FITTED_GRIDS} of NOAA’s own past maps, in approximate magnetic coordinates (a centred dipole). The chance allows for Kp being off by about one step, which is an assumption, and for cloud. Kp forecasts for the third night are often wrong.`,
     `Efter tre timmar finns bara NOAA:s Kp-prognos. Ovalen för varje Kp kommer från en anpassning till ${FITTED_GRIDS} av NOAA:s egna tidigare kartor, i ungefärliga magnetiska koordinater (en centrerad dipol). Chansen räknar med att Kp kan slå fel med ungefär ett steg, vilket är ett antagande, och med molnen. Prognosen för tredje natten är ofta fel.`)}</p>
-<p>${L('Cloud is a forecast of how much of the sky is covered, not where, so it is drawn as an even veil. The Sun, the Moon and the stars are computed. The Moon is drawn at twice its size so its phase shows.',
-    'Moln är en prognos för hur stor del av himlen som täcks, inte var, så de ritas som en jämn slöja. Solen, månen och stjärnorna är beräknade. Månen ritas dubbelt så stor för att fasen ska synas.')}</p>
+<p>${L('Cloud is a forecast of how much of the sky is covered, not where, so it is drawn as an even veil. The Sun, the Moon and the stars are computed. The Moon is drawn at twice its size so its phase shows, and the Milky Way as a plain band.',
+    'Moln är en prognos för hur stor del av himlen som täcks, inte var, så de ritas som en jämn slöja. Solen, månen och stjärnorna är beräknade. Månen ritas dubbelt så stor för att fasen ska synas, och Vintergatan som ett enkelt band.')}</p>
 <p>${L('A fist held out at arm’s length is about 10 degrees high.', 'En knytnäve på rak arm är ungefär 10 grader hög.')}</p>
 <h3>${L('Sources', 'Källor')}</h3>
 <ul>

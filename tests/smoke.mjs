@@ -5,6 +5,10 @@ import { mkdirSync, readFileSync } from 'node:fs';
 import { gunzipSync } from 'node:zlib';
 import { chromium } from 'playwright-core';
 import { preview } from 'vite';
+import { azEl, frameAt } from '../src/core/geo.ts';
+import { parseOvation } from '../src/core/ovation.ts';
+import { glow } from '../src/core/sky.ts';
+import { unproject } from '../src/view/camera.ts';
 
 const fixture = (n) => gunzipSync(readFileSync(new URL(`../fixtures/${n}.gz`, import.meta.url))).toString();
 const server = await preview({ preview: { port: 5313, strictPort: false }, logLevel: 'error' });
@@ -16,7 +20,7 @@ let bad = 0;
 const check = (ok, what) => { console.log(ok ? 'ok  ' : 'FAIL', what); if (!ok) bad++; };
 
 /** One visit with NOAA and MET Norway answered from fixtures. */
-async function visit(name, { path = '/', grid, kp, time, phone = false, act, expect, cloud = 'met-umea.json' }) {
+async function visit(name, { path = '/', grid, kp, time, phone = false, act, expect, then, cloud = 'met-umea.json' }) {
   const context = await browser.newContext(phone ? { viewport: { width: 390, height: 844 }, deviceScaleFactor: 2, isMobile: true, hasTouch: true } : { viewport: { width: 1440, height: 900 } });
   const page = await context.newPage(), errors = [];
   page.on('pageerror', (e) => errors.push(e.message));
@@ -48,8 +52,53 @@ async function visit(name, { path = '/', grid, kp, time, phone = false, act, exp
   const quiet = errors.filter((e) => !(cloud === null && e.includes('503')));
   check(quiet.length === 0 && lit > 8, `${name}: draws without errors (${lit} tones) ${quiet.join(' | ')}`);
   if (expect) check(expect.test(said), `${name}: "${said}"`);
+  if (then) await then(page);
   await context.close();
 }
+
+/**
+ * The sheets and rays must only share out the model's light. Reads the light
+ * back from the graphics card with and without them, over all of the sky more
+ * than 8 degrees up, and compares: the plain sky with the reference in
+ * src/core/sky.ts, the whole sky, and the sky blurred over 20 degrees.
+ */
+const average = (name, lat, lon, grid) => async (page) => {
+  const read = (structure) => page.evaluate(async (on) => {
+    const { app } = window, wait = () => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)));
+    app.setTime(Date.now()); // the moment of the recorded map
+    Object.assign(app.state, { structure: on });
+    Object.assign(app.state.pose, { reach: 90, pitch: 45 });
+    app.wake();
+    await wait();
+    const { w, h, kR } = app.renderer.read();
+    return { w, h, kR: Array.from(kR), view: app.view() };
+  }, structure);
+  const plain = await read(false), full = await read(true), { w, h, view } = plain, f = frameAt(lat, lon), sky = [];
+  for (let y = 0; y < h; y += 8) for (let x = 0; x < w; x += 8) {
+    const d = unproject(view, ((x + 0.5) * 1440) / w, 900 - ((y + 0.5) * 900) / h), a = azEl(f, d);
+    if (a.el > 8) sky.push({ d, a, plain: plain.kR[y * w + x], full: full.kR[y * w + x] });
+  }
+  const field = parseOvation(JSON.parse(grid)), off = [], blurred = [];
+  sky.forEach((p, i) => { if (i % 41 === 0) { const g = glow(field, f, p.a.az, p.a.el); if (g > 1) off.push(Math.abs(p.plain / g - 1)); } });
+  const total = sky.reduce((a, p) => a + p.full, 0) / sky.reduce((a, p) => a + p.plain, 0);
+  const wide = (20 * Math.PI) / 180;
+  for (let i = 0; i < sky.length; i += 67) {
+    let a = 0, b = 0;
+    for (const p of sky) {
+      const c = p.d[0] * sky[i].d[0] + p.d[1] * sky[i].d[1] + p.d[2] * sky[i].d[2];
+      if (c < 0.5) continue;
+      const k = Math.exp((c - 1) / wide ** 2);
+      a += k * p.plain;
+      b += k * p.full;
+    }
+    blurred.push(b / a);
+  }
+  const at = (list, q) => list.sort((x, y) => x - y)[Math.floor(q * (list.length - 1))];
+  const lo = at(blurred, 0.05), hi = at(blurred, 0.95), worst = at(off, 0.95);
+  check(worst < 0.1, `${name}: plain sky within ${(worst * 100).toFixed(0)}% of the reference (95 in 100 directions)`);
+  check(Math.abs(total - 1) < 0.1, `${name}: with sheets and rays the whole sky holds ${(total * 100).toFixed(0)}% of the model's light`);
+  check(lo > 0.7 && hi < 1.35, `${name}: blurred over 20 degrees it is ${lo.toFixed(2)} to ${hi.toFixed(2)} of the model (90 in 100 directions)`);
+};
 
 const steady = (from, k) => JSON.stringify(Array.from({ length: 40 }, (_, i) => ({ time_tag: new Date(Date.parse(from) + (i - 8) * 10800000).toISOString().slice(0, 19), kp: k, observed: i < 9 ? 'observed' : 'predicted', noaa_scale: null })));
 const quiet = { grid: fixture('noaa/ovation-quiet.json'), kp: steady('2021-09-11T21:00:00Z', 0.7), time: '2021-09-11T22:40:00Z', cloud: null };
@@ -61,6 +110,10 @@ await visit('globe-storm-phone', { ...storm, phone: true });
 await visit('sky-quiet-london', { ...quiet, path: '/?at=51.51,-0.13&name=London', expect: /^Not from here tonight/ });
 await visit('sky-active-umea', { ...active, path: '/?at=63.83,20.26', expect: /^Cloud will probably hide it/ });
 await visit('sky-storm-stockholm', { ...storm, path: '/?at=59.33,18.07&name=Stockholm', expect: /^Look (north|up) .*No cloud forecast/ });
+await visit('average-umea', { ...storm, path: '/?at=63.83,20.26&probe', then: average('average-umea', 63.83, 20.26, storm.grid) });
+await visit('average-edinburgh', { ...storm, path: '/?at=55.95,-3.19&probe', then: average('average-edinburgh', 55.95, -3.19, storm.grid) });
+await visit('average-tromso', { ...active, path: '/?at=69.65,18.96&probe', then: average('average-tromso', 69.65, 18.96, active.grid) });
+await visit('bad-link', { ...active, path: '/?replay=1&at=x,&lang=q' });
 await visit('sky-storm-phone', { ...storm, path: '/?at=59.33,18.07&name=Stockholm&lang=sv', phone: true, expect: /^Titta/ });
 await visit('camera', { ...storm, path: '/?at=55.95,-3.19&name=Edinburgh', act: (p) => p.click('#camera') });
 await visit('globe-pin', { ...storm, path: '/?at=64.15,-21.94', act: (p) => p.click('#flip') });

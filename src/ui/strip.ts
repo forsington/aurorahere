@@ -1,6 +1,6 @@
 // The nights ahead: time runs across, height above the horizon runs up. The
-// glow is the forecast brightness at each height, the line is the Moon, the grey
-// from above is the share of sky under cloud.
+// glow is the brightness at each height, the line is the Moon. Cloud has a lane
+// of its own above, taller and more solid the more of the sky it covers.
 import { clamp, smooth } from '../core/geo.ts';
 import type { Answer, Night, Slot } from '../core/outlook.ts';
 import { ELEVATIONS, eyeNeeds } from '../core/sky.ts';
@@ -16,7 +16,9 @@ export interface StripModel {
   hour(t: number): { hour: number; text: string };
 }
 interface Box { x: number; w: number; night: Night }
-const GAP = 14, TOP = 44, FOOT = 20;
+const GAP = 14, FOOT = 20;
+/** Room for the cloud lane, and where the plot starts. Without a cloud forecast there is no lane. */
+let LANE = 15, TOP = 44 + LANE;
 
 export class Strip {
   readonly canvas: HTMLCanvasElement;
@@ -72,6 +74,8 @@ export class Strip {
       x += b.w + GAP;
       return b;
     });
+    LANE = m.nights.some((n) => n.slots.some((q) => q.cloud !== null)) ? 15 : 0;
+    TOP = 44 + LANE;
     const plotH = h - TOP - FOOT, base = TOP + plotH;
     const font = (px: number, wt = 400) => { g.font = `${wt} ${px}px "Schibsted Grotesk Variable", sans-serif`; };
     this.boxes.forEach((b, i) => {
@@ -82,9 +86,9 @@ export class Strip {
       g.roundRect(b.x, TOP, b.w, plotH, 3);
       g.clip();
       g.drawImage(this.art[i], b.x, TOP, b.w, plotH);
-      this.cloud(g, b, plotH);
       this.moon(g, b, plotH);
       g.restore();
+      this.cloud(g, b, plotH);
 
       g.textBaseline = 'alphabetic';
       g.textAlign = 'left';
@@ -125,21 +129,21 @@ export class Strip {
         g.strokeStyle = 'rgba(240,245,250,.85)';
         g.lineWidth = 1.5;
         g.beginPath();
-        g.moveTo(p.x, TOP - 2);
-        g.lineTo(p.x, TOP - 6);
-        g.lineTo(q.x, TOP - 6);
-        g.lineTo(q.x, TOP - 2);
+        g.moveTo(p.x, TOP - LANE - 2);
+        g.lineTo(p.x, TOP - LANE - 6);
+        g.lineTo(q.x, TOP - LANE - 6);
+        g.lineTo(q.x, TOP - LANE - 2);
         g.stroke();
       }
     }
     const p = place(m.t);
     if (p) {
       g.fillStyle = 'rgba(255,255,255,.95)';
-      g.fillRect(p.x - 0.75, TOP - 6, 1.5, plotH + 6);
+      g.fillRect(p.x - 0.75, TOP - LANE - 6, 1.5, plotH + LANE + 6);
       font(13, 500);
       const half = g.measureText(m.label).width / 2;
       g.textAlign = 'center';
-      g.fillText(m.label, clamp(p.x, half, w - half), TOP - 12);
+      g.fillText(m.label, clamp(p.x, half, w - half), TOP - LANE - 12);
     }
   }
 
@@ -149,15 +153,31 @@ export class Strip {
   private cloud(g: CanvasRenderingContext2D, b: Box, plotH: number) {
     const s = b.night.slots.filter((q) => q.cloud !== null);
     if (s.length < 2) return;
-    const fill = g.createLinearGradient(0, TOP, 0, TOP + plotH);
-    fill.addColorStop(0, 'rgba(150,158,168,.62)');
-    fill.addColorStop(1, 'rgba(128,136,146,.40)');
-    g.fillStyle = fill;
+    const x0 = this.xy(b, s[0], plotH, 0)[0], x1 = this.xy(b, s[s.length - 1], plotH, 0)[0], base = TOP - 3;
+    const cover = (x: number) => {
+      const i = clamp(((x - x0) / Math.max(1, x1 - x0)) * (s.length - 1), 0, s.length - 1), k = Math.min(s.length - 2, Math.floor(i));
+      return s[k].cloud! * (1 - i + k) + s[k + 1].cloud! * (i - k);
+    };
+    const ink = g.createLinearGradient(x0, 0, x1, 0);
+    s.forEach((q, i) => ink.addColorStop(i / (s.length - 1), `rgba(208,215,224,${0.92 * smooth(0.08, 0.95, q.cloud!)})`));
+    g.save();
     g.beginPath();
-    g.moveTo(this.xy(b, s[0], plotH, 1)[0], TOP);
-    for (const q of s) g.lineTo(...this.xy(b, q, plotH, 1 - q.cloud!));
-    g.lineTo(this.xy(b, s[s.length - 1], plotH, 1)[0], TOP);
+    g.rect(x0, base - LANE + 2, x1 - x0, LANE - 2);
+    g.clip();
+    // Heaped tops on a flat base, so that it looks like what it is.
+    g.fillStyle = ink;
+    g.beginPath();
+    for (let x = x0 + 3, n = 0; x < x1 + 6; x += 8, n++) {
+      const c = cover(x);
+      if (c < 0.06) continue;
+      const r = (2.5 + 7.5 * c) * (0.78 + 0.22 * Math.sin(n * 2.4 + n * n * 0.31));
+      g.moveTo(x + r, base - r * 0.35);
+      g.ellipse(x, base - r * 0.35, r, r, 0, 0, 7);
+    }
     g.fill();
+    g.globalCompositeOperation = 'destination-out';
+    g.fillRect(x0 - 12, base, x1 - x0 + 24, 20);
+    g.restore();
   }
   private moon(g: CanvasRenderingContext2D, b: Box, plotH: number) {
     g.strokeStyle = 'rgba(246,240,220,.55)';
@@ -204,11 +224,11 @@ function paint(n: Night): HTMLCanvasElement {
       while (i < ELEVATIONS.length - 1 && ELEVATIONS[i] < el) i++;
       const f = clamp((el - ELEVATIONS[i - 1]) / (ELEVATIONS[i] - ELEVATIONS[i - 1]), 0, 1);
       const kR = s.column[i - 1] * (1 - f) + s.column[i] * f;
-      const r = kR / need, a = Math.min(0.92, 0.17 * Math.log2(1 + r * 1.6)) * smooth(0.12, 0.9, r) * (s.beyond ? 0.55 : 1);
+      const r = kR / need, a = Math.min(0.94, 0.112 * Math.log2(1 + r * 2)) * smooth(0.12, 0.9, r) * (s.beyond ? 0.55 : 1);
       const k = (y * c.width + x) * 4;
-      img.data[k] = lightSky[0] * (1 - a) + 96 * a;
+      img.data[k] = lightSky[0] * (1 - a) + (60 + 60 * a * a) * a;
       img.data[k + 1] = lightSky[1] * (1 - a) + 238 * a;
-      img.data[k + 2] = lightSky[2] * (1 - a) + 158 * a;
+      img.data[k + 2] = lightSky[2] * (1 - a) + (130 + 40 * a) * a;
       img.data[k + 3] = 255;
     }
   });
@@ -216,7 +236,7 @@ function paint(n: Night): HTMLCanvasElement {
   return c;
 }
 function skyColour(sun: number): [number, number, number] {
-  const stops: [number, number[]][] = [[-18, [13, 17, 25]], [-12, [20, 28, 42]], [-6, [44, 62, 88]], [0, [104, 126, 150]], [8, [142, 166, 188]]];
+  const stops: [number, number[]][] = [[-18, [13, 16, 23]], [-12, [18, 25, 38]], [-6, [36, 52, 78]], [0, [66, 88, 120]], [8, [96, 122, 152]]];
   if (sun <= -18) return stops[0][1] as [number, number, number];
   let i = 1;
   while (i < stops.length - 1 && stops[i][0] < sun) i++;

@@ -1,7 +1,7 @@
 // Thin marks over the sky and the globe: compass points, fists, star figures.
 import { frameAt, lookDir, vec, dot, type V3, azEl } from '../core/geo.ts';
 import { project, projectGround, type View } from '../view/camera.ts';
-import type { Strings } from './strings.ts';
+import { five, type Strings } from './strings.ts';
 
 // Figures people know, as right ascension and declination of their stars.
 const FIGURES: { en: string; sv: string; path: [number, number][]; label: number }[] = [
@@ -19,12 +19,11 @@ export interface Marks {
   w: number;
   h: number;
   home: { lat: number; lon: number } | null;
-  best: { az: number; top: number } | null;
+  best: { az: number; el: number } | null; // the brightest part, where a fist can reach it
   stars: V3[];
   starLight: number; // 0 when the sky is too bright for figures
   limit: [number, number][][];
   floor: number; // marks stop here, above the strip
-  words: { right: number; bottom: number }; // the scale keeps clear of them
   s: Strings;
 }
 
@@ -72,7 +71,7 @@ export function drawMarks(g: CanvasRenderingContext2D, m: Marks) {
         g.fillText(s.compass[i / 3], p.x, p.y + (i % 6 ? 23 : 25));
       }
     }
-    if (m.best) fists(g, m, near, font);
+    if (m.best) measure(g, m, near, font);
   }
 
   const map = 1 - Math.min(1, m.ground / 0.35);
@@ -123,86 +122,75 @@ function limitLabel(g: CanvasRenderingContext2D, m: Marks, map: number, font: (p
 }
 
 /**
- * One fist at arm's length standing on the horizon, ten degrees high at its true
- * size on this sky, and a scale in fists from there up to the top of the glow.
+ * A fist at arm's length standing on the horizon, ten degrees high at its true
+ * size on this sky, and a mark at the height the sentence names.
  */
-function fists(g: CanvasRenderingContext2D, m: Marks, near: number, font: (px: number, wt?: number) => void) {
-  const f = frameAt(m.home!.lat, m.home!.lon), top = Math.max(10, Math.min(90, Math.round(m.best!.top / 5) * 5));
+function measure(g: CanvasRenderingContext2D, m: Marks, near: number, font: (px: number, wt?: number) => void) {
+  const f = frameAt(m.home!.lat, m.home!.lon), el = five(m.best!.el);
   // Beside the brightest part, on whichever side has more room.
   const mid = project(m.view, lookDir(f, m.best!.az, 0));
-  const side = mid && mid.x > m.w * 0.62 ? -1 : 1, az = m.best!.az + side * 19;
-  const foot = project(m.view, lookDir(f, az, 0)), up = project(m.view, lookDir(f, az, 10));
-  if (!foot || !up) return;
+  const side = mid && mid.x > m.w * 0.62 ? -1 : 1, az = m.best!.az + side * (m.w < 640 ? 13 : 19);
+  const foot = project(m.view, lookDir(f, az, 0)), up = project(m.view, lookDir(f, az, 10)), mark = project(m.view, lookDir(f, az, el));
+  if (!foot || !up || !mark) return;
+  const h = Math.hypot(up.x - foot.x, up.y - foot.y), out = side * h * 0.62;
   g.save();
   g.translate(foot.x, foot.y);
   g.rotate(Math.atan2(up.x - foot.x, foot.y - up.y));
-  fist(g, Math.hypot(up.x - foot.x, up.y - foot.y), side, near);
+  fist(g, h, side, near);
   g.restore();
-  g.strokeStyle = `rgba(232,238,246,${0.5 * near})`;
-  g.lineWidth = 1;
-  let end = up, whole = true;
-  const free = (p: { x: number; y: number }) => p.y > (p.x < m.words.right + 24 ? m.words.bottom + 16 : 12);
+  g.strokeStyle = `rgba(240,244,250,${0.8 * near})`;
+  g.lineWidth = 1.25;
   g.beginPath();
-  if (top > 10) g.moveTo(up.x, up.y - 4);
-  for (let el = 12; el <= top; el += 1) {
-    const p = project(m.view, lookDir(f, az, el));
-    if (!p || !free(p)) { whole = false; break; }
-    g.lineTo(p.x, p.y);
-    end = p;
-  }
-  for (let el = 20; el <= top; el += 10) {
-    const a = project(m.view, lookDir(f, az, el)), b = project(m.view, lookDir(f, az, el - 1));
-    if (!a || !b || !free(a)) break;
-    const d = Math.hypot(a.x - b.x, a.y - b.y) || 1, nx = ((b.y - a.y) / d) * 5, ny = ((a.x - b.x) / d) * 5;
-    g.moveTo(a.x - nx, a.y - ny);
-    g.lineTo(a.x + nx, a.y + ny);
-  }
-  g.stroke();
-  font(13, 500);
-  g.textAlign = 'center';
-  g.fillStyle = `rgba(232,238,246,${0.9 * near})`;
-  // Keep the words on the screen when the scale runs off the top.
-  const text = m.s.fists(top), wide = g.measureText(text).width;
-  if (whole && end.y > 30) {
-    g.fillText(text, Math.min(m.w - wide / 2 - 8, Math.max(wide / 2 + 8, end.x)), end.y - 9);
+  if (el > 10) {
+    g.moveTo(up.x, up.y - 4);
+    for (let e = 11; e <= el; e++) { const p = project(m.view, lookDir(f, az, e)); if (p) g.lineTo(p.x, p.y); }
+    g.moveTo(mark.x - 7, mark.y);
+    g.lineTo(mark.x + 7, mark.y);
   } else {
-    const p = project(m.view, lookDir(f, az, 15));
-    if (!p) return;
-    const left = p.x + 10 + wide > m.w - 8;
-    g.textAlign = left ? 'right' : 'left';
-    g.fillText(text, p.x + (left ? -10 : 10), p.y);
+    g.moveTo(foot.x + out, mark.y);
+    g.lineTo(foot.x + out + side * 12, mark.y);
   }
-}
-/** A closed hand held out with the thumb on top. `h` is its height in pixels. */
-function fist(g: CanvasRenderingContext2D, h: number, side: number, near: number) {
-  g.scale(side * h, -h);
-  g.beginPath();
-  g.moveTo(-0.34, 0.03);
-  // Four finger ends down the far side.
-  const ends = [0.24, 0.29, 0.31, 0.27];
-  g.lineTo(0.12, 0.03);
-  for (let i = 0; i < 4; i++) {
-    const lo = 0.03 + i * 0.195, hi = lo + 0.195, x = ends[i];
-    g.bezierCurveTo(x + 0.08, lo, x + 0.08, hi, i === 3 ? 0.16 : 0.15 + (ends[i + 1] - 0.24), hi);
-  }
-  // The thumb lies over the top.
-  g.bezierCurveTo(0.26, 0.82, 0.25, 0.98, 0.11, 0.975);
-  g.bezierCurveTo(-0.06, 0.97, -0.20, 0.95, -0.34, 0.86);
-  g.bezierCurveTo(-0.43, 0.62, -0.43, 0.28, -0.34, 0.03);
-  g.closePath();
-  g.fillStyle = `rgba(9,12,17,${0.72 * near})`;
-  g.fill();
-  g.lineWidth = 1.3 / h;
-  g.strokeStyle = `rgba(232,238,246,${0.75 * near})`;
   g.stroke();
+  font(14, 500);
+  g.fillStyle = `rgba(240,244,250,${0.95 * near})`;
+  const x = el > 10 ? mark.x + side * 13 : foot.x + out + side * 18;
+  g.textAlign = side > 0 ? 'left' : 'right';
+  g.fillText(m.s.fists(el), x, mark.y + 5);
+}
+/** A closed hand, fingers towards us and thumb across them, on a wrist. `h` is its height in pixels. */
+function fist(g: CanvasRenderingContext2D, h: number, side: number, near: number) {
+  g.scale(side * h, h);
+  const ink = `rgba(236,241,248,${0.9 * near})`, skin = `rgba(24,29,37,${0.94 * near})`;
+  g.lineWidth = Math.max(1.2, h * 0.022) / h;
+  g.lineJoin = 'round';
+  g.strokeStyle = ink;
+  g.fillStyle = skin;
+  // The hand and the wrist, which goes down behind the horizon.
   g.beginPath();
-  for (let i = 1; i < 4; i++) {
-    const y = 0.03 + i * 0.195;
-    g.moveTo(0.15, y);
-    g.lineTo(-0.02, y + 0.004);
+  g.moveTo(-0.30, 0);
+  g.bezierCurveTo(-0.31, -0.16, -0.46, -0.24, -0.45, -0.46);
+  g.lineTo(-0.44, -0.70);
+  g.lineTo(0.43, -0.70);
+  g.lineTo(0.44, -0.36);
+  g.bezierCurveTo(0.44, -0.18, 0.29, -0.14, 0.28, 0);
+  g.fill();
+  g.stroke();
+  // Four curled fingers.
+  const tops = [0.90, 1.0, 0.98, 0.89];
+  for (let i = 0; i < 4; i++) {
+    g.beginPath();
+    g.roundRect(-0.45 + i * 0.222, -tops[i], 0.222, tops[i] - 0.40, [0.10, 0.10, 0.09, 0.09]);
+    g.fill();
+    g.stroke();
   }
-  g.moveTo(0.16, 0.81);
-  g.bezierCurveTo(0.04, 0.815, -0.06, 0.79, -0.14, 0.73);
-  g.strokeStyle = `rgba(232,238,246,${0.5 * near})`;
+  // The thumb lies across them.
+  g.beginPath();
+  g.moveTo(0.45, -0.34);
+  g.bezierCurveTo(0.46, -0.52, 0.36, -0.60, 0.22, -0.59);
+  g.lineTo(-0.10, -0.56);
+  g.bezierCurveTo(-0.24, -0.54, -0.24, -0.37, -0.10, -0.36);
+  g.lineTo(0.12, -0.36);
+  g.bezierCurveTo(0.20, -0.35, 0.22, -0.28, 0.20, -0.20);
+  g.fill();
   g.stroke();
 }

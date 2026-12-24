@@ -95,7 +95,7 @@ vec3 firmament(vec3 d, float el) {
 
 float mare(vec3 n, float lon, float lat, float size) {
   vec3 c = vec3(cos(radians(lat)) * sin(radians(lon)), sin(radians(lat)), cos(radians(lat)) * cos(radians(lon)));
-  return 1.0 - smoothstep(size * 0.62, size * 1.15, length(n - c));
+  return 1.0 - smoothstep(size * 0.25, size * 1.35, length(n - c));
 }
 vec4 moon(vec3 d) {
   if (dot(d, uMoon) < 0.9) return vec4(0.0);
@@ -109,7 +109,7 @@ vec4 moon(vec3 d) {
   float dark = max(max(max(mare(face, -16.0, 34.0, 0.33), mare(face, 18.0, 27.0, 0.21)), max(mare(face, 31.0, 8.0, 0.25), mare(face, 59.0, 17.0, 0.13))),
     max(max(mare(face, 51.0, -6.0, 0.19), mare(face, 35.0, -15.0, 0.11)), max(max(mare(face, -17.0, -20.0, 0.20), mare(face, -38.0, -24.0, 0.13)), max(mare(face, -48.0, 12.0, 0.30), mare(face, -58.0, 34.0, 0.22)))));
   float lit = smoothstep(-0.02, 0.12, dot(n, uSunFrom));
-  vec3 rock = vec3(0.98, 0.965, 0.92) * (1.0 - 0.30 * dark) * (0.90 + 0.10 * z);
+  vec3 rock = vec3(0.98, 0.965, 0.92) * (1.0 - 0.27 * dark) * (0.90 + 0.10 * z);
   return vec4(mix(vec3(0.050, 0.055, 0.065), rock, lit), 1.0 - smoothstep(1.0 - px, 1.0 + px, r));
 }
 
@@ -180,12 +180,12 @@ void main() {
     col = mix(space, firmament(d, el), smoothstep(0.35, 1.0, uGround));
     col = 1.0 - (1.0 - col) * (1.0 - glow);
     if (uGround > 0.5) {
-      vec4 m = moon(d);
-      col = mix(col, max(col, m.rgb), m.a * smoothstep(0.8, 1.0, uGround) * (1.0 - 0.45 * uCloud));
       // Cloud is known only as a share of the whole sky, so it is an even veil.
       float veil = uCloud * smoothstep(0.75, 1.0, uGround);
       vec3 grey = vec3(0.050, 0.055, 0.063) + vec3(0.30, 0.33, 0.36) * smoothstep(-7.0, 6.0, uSunAlt) + vec3(0.035) * uMoonGlow / 12.0;
-      col = mix(col, grey, veil * 0.55);
+      col = mix(col, grey, veil * 0.74);
+      vec4 m = moon(d);
+      col = mix(col, max(col, m.rgb), m.a * smoothstep(0.8, 1.0, uGround) * (1.0 - 0.72 * uCloud));
     }
   }
   // One step of noise on each side hides the steps between 8-bit tones.
