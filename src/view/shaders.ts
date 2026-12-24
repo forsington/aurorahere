@@ -1,4 +1,4 @@
-import { DARK, EXTINCTION, EYE_FALL, EYE_HIGH, EYE_LOW } from '../core/sky.ts';
+import { DARK, EXTINCTION, EYE_FALL, EYE_HIGH, EYE_LIGHT, EYE_LOW } from '../core/sky.ts';
 import { CAMERA, f } from './common.ts';
 
 const PROJECT = `
@@ -62,10 +62,10 @@ vec3 aurora(vec2 kR, float el) {
   // and hardly ever red.
   // Low down it takes more, as in eyeNeeds() in core/sky.ts. That rule is for
   // averages; folds are brighter than their average, so here it is milder.
-  float need = ${f(EYE_HIGH)} + ${f(EYE_LOW * 0.4)} * exp(-max(el, 0.0) / ${f(EYE_FALL)}) + 0.2 * max(0.0, uSkyGlow - ${f(DARK)});
+  float need = ${f(EYE_HIGH)} + ${f(EYE_LOW * 0.3)} * exp(-pow(max(el, 0.0) / ${f(EYE_FALL)}, 2.0)) + ${f(EYE_LIGHT)} * max(0.0, uSkyGlow - ${f(DARK)});
   float x = kR.x / need;
   float seen = kR.x * smoothstep(-0.2, 2.2, x);
-  float e = 1.0 - exp(-pow(seen * 0.034, 0.86));
+  float e = 1.0 - exp(-pow(seen * 0.0364, 0.70));
   vec3 tint = mix(vec3(0.72, 0.86, 0.80), GREEN, smoothstep(3.0, 45.0, kR.x) * 0.66);
   vec3 eye = tint * e * 0.90 + vec3(0.27, 0.0, 0.19) * smoothstep(0.80, 1.0, e);
   eye += RED * 0.14 * (1.0 - exp(-max(0.0, kR.y - 3.0) * 0.05));
@@ -208,7 +208,7 @@ uniform float uGround;
 uniform float uDpr;
 uniform highp sampler2D uAurora;
 uniform float uPack;
-uniform vec4 uText[2];   // boxes of words and buttons, in CSS pixels: left, top, right, bottom
+uniform vec4 uText[3];   // boxes of words and buttons, in CSS pixels: left, top, right, bottom
 out vec4 vColour;
 ${PROJECT}
 void main() {
@@ -231,7 +231,7 @@ void main() {
   float a = clamp(1.25 * pow(light, 0.20), 0.0, 1.0) * fade;
   // No specks in the middle of a word.
   vec2 at = vec2(gl_Position.x + 1.0, 1.0 - gl_Position.y) * 0.5 * uSize / uDpr;
-  for (int i = 0; i < 2; i++) { vec2 o = max(uText[i].xy - at, at - uText[i].zw); a *= smoothstep(0.0, 14.0, max(o.x, o.y)); }
+  for (int i = 0; i < 3; i++) { vec2 o = max(uText[i].xy - at, at - uText[i].zw); a *= smoothstep(0.0, 14.0, max(o.x, o.y)); }
   float warm = clamp(aMagTint.y, -0.2, 1.6);
   vec3 tint = mix(vec3(0.80, 0.88, 1.0), vec3(1.0, 0.84, 0.68), clamp(warm / 1.5 + 0.1, 0.0, 1.0));
   vColour = vec4(tint, a);

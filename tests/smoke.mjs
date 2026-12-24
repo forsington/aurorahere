@@ -136,9 +136,9 @@ const storm = { grid: fixture('noaa/ovation-storm.json'), kp: steady('2026-01-20
 
 await visit('globe-active', active);
 await visit('globe-storm-phone', { ...storm, phone: true });
-await visit('sky-quiet-london', { ...quiet, path: '/?at=51.51,-0.13&name=London', expect: /^(Not from here|Too faint for the eye) tonight/ });
+await visit('sky-quiet-london', { ...quiet, path: '/?at=51.51,-0.13&name=London', expect: /^(Not from here|Probably too faint for the eye) tonight/ });
 await visit('sky-active-umea', { ...active, path: '/?at=63.83,20.26', expect: /^Cloud will probably hide it/ });
-await visit('sky-storm-stockholm', { ...storm, path: '/?at=59.33,18.07&name=Stockholm', expect: /^Look (north|up) .*chance of seeing it, if the sky stays clear.*No cloud forecast/ });
+await visit('sky-storm-stockholm', { ...storm, path: '/?at=59.33,18.07&name=Stockholm', expect: /^Look (north|up) .*chance of seeing it, if the sky stays clear/ });
 await visit('average-umea', { ...storm, path: '/?at=63.83,20.26&probe', then: average('average-umea', 63.83, 20.26, storm.grid) });
 await visit('average-edinburgh', { ...storm, path: '/?at=55.95,-3.19&probe', then: average('average-edinburgh', 55.95, -3.19, storm.grid) });
 await visit('average-tromso', { ...active, path: '/?at=69.65,18.96&probe', then: average('average-tromso', 69.65, 18.96, active.grid) });
@@ -168,7 +168,7 @@ await visit('list-to-place', { ...active, path: '/places/', act: async (p) => {
 const at = (time) => ({ ...active, time });
 await visit('noaa-down-globe', { ...active, noaa: 'down', expect: /^NOAA is not answering/ });
 await visit('noaa-down-place', { ...active, noaa: 'down', path: '/?at=69.65,18.96', expect: /^NOAA is not answering/ });
-await visit('map-6-hours-old', { ...at('2026-12-24T11:30:00Z'), path: '/?at=69.65,18.96&name=Troms%C3%B8', expect: /NOAA’s newest map is from 24 December 2026, 06:\d\d, so this is drawn from the Kp forecast/ });
+await visit('map-6-hours-old', { ...at('2026-12-24T11:30:00Z'), path: '/?at=69.65,18.96&name=Troms%C3%B8', expect: /Some of this is old: NOAA’s map from 24 December 2026, 06:\d\d, the cloud forecast from 24 December 2026, 06:00/ });
 await visit('map-6-hours-old-globe', { ...at('2026-12-24T11:30:00Z'), then: async (p) => {
   const stamp = await p.textContent('#stamp');
   check(/^From NOAA’s Kp forecast for 24 December 2026, /.test(stamp), `map-6-hours-old-globe: "${stamp}"`);
@@ -194,10 +194,10 @@ await visit('left-open', { ...active, path: '/?at=69.65,18.96&probe', act: async
   check(Math.abs(late) < 60000, 'left-open: a day later the shown time is now');
 } });
 await visit('cloud-comes-back', { ...active, cloud: null, path: '/?at=69.65,18.96&probe', act: async (p) => {
-  check(/if the sky stays clear|No cloud forecast/.test(await p.textContent('#detail')), 'cloud-comes-back: says so while there is none');
+  check(/if the sky stays clear/.test(await p.textContent('#detail')), 'cloud-comes-back: says so while there is none');
   p.cloud = 'met-umea.json';
   await p.evaluate(() => app.refresh());
-}, then: async (p) => check(!/No cloud forecast/.test(await p.textContent('#detail')), 'cloud-comes-back: and uses it once there is') });
+}, then: async (p) => check(!/if the sky stays clear/.test(await p.textContent('#detail')), 'cloud-comes-back: and uses it once there is') });
 
 // The place shows at once, and a choice made while NOAA is slow stands.
 await visit('slow-noaa', { ...active, noaa: 'slow', path: '/?at=59.33,18.07&name=Stockholm', before: async (p) => {
@@ -215,6 +215,19 @@ await visit('back', { ...active, path: '/?at=59.33,18.07&name=Stockholm', act: a
 }, then: async (p) => check((await p.inputValue('#place')) === 'Stockholm', 'back: the back button returns to the place before') });
 await visit('made-up-name', { ...active, path: '/?at=0,0&name=Troms%C3%B8', then: async (p) => check(!/Troms/.test(await p.inputValue('#place')), `made-up-name: a link cannot move Tromsø: "${await p.inputValue('#place')}"`) });
 await visit('no-such-place', { ...active, act: async (p) => { await p.fill('#place', 'qqqxyz'); }, then: async (p) => check((await p.textContent('#found')) === 'No place found by that name.', 'no-such-place: says so') });
+
+// While NOAA is slow the page says that it is waiting.
+await visit('waiting', { ...active, noaa: 'slow', path: '/?at=69.65,18.96', before: async (p) => {
+  await p.waitForFunction(() => document.querySelector('#headline').textContent === 'Waiting for NOAA.', null, { timeout: 4000 }).catch(() => {});
+  check((await p.textContent('#headline')) === 'Waiting for NOAA.', 'waiting: says so');
+}, expect: /^(?!Waiting)/ });
+// An ordinary night under the oval, and the small hours with a better night ahead.
+const kpThen = (from, now, next) => JSON.stringify(JSON.parse(steady(from, now)).map((x, i) => ({ ...x, kp: i < 11 ? now : next })));
+await visit('ordinary-tromso', { ...at('2027-01-07T18:00:00Z'), cloud: null, kp: steady('2027-01-07T15:00:00Z', 2), path: '/?at=69.65,18.96&name=Troms%C3%B8', expect: /^Look up .*chance of seeing it, if the sky stays clear/ });
+for (const [lang, expect] of [['en', /^Nothing more for the eye tonight\. Look (up|\w+) on Saturday night, \d\d:\d\d to \d\d:\d\d\./], ['sv', /^Inget mer för ögat i natt\. Titta (uppåt|mot \w+) på lördag kväll, mellan \d\d:\d\d och \d\d:\d\d\./]]) {
+  await visit(`small-hours-${lang}`, { ...at('2027-03-20T00:15:00Z'), cloud: null, kp: kpThen('2027-03-20T00:00:00Z', 0.33, 5), path: `/?at=63.83,20.26&name=Ume%C3%A5&lang=${lang}`, expect });
+}
+await visit('longyearbyen', { ...at('2027-01-07T18:00:00Z'), cloud: null, kp: steady('2027-01-07T15:00:00Z', 3), path: '/?at=78.22,15.65', expect: /^Hard to say tonight\. This place lies inside the auroral oval/ });
 
 // Nothing is drawn while nothing in view moves.
 const idle = (name, options, still = true) => visit(name, { ...active, ...options, then: async (p) => {
@@ -234,7 +247,7 @@ await idle('idle-june-day', { ...at('2026-06-21T11:00:00Z'), grid: active.grid.r
 await idle('idle-info-open', { path: '/?at=69.65,18.96&probe', act: (p) => p.click('#about') });
 await idle('moving-tromso', { path: '/?at=69.65,18.96&probe' }, false);
 
-await visit('small-phone', { ...storm, phone: true, width: 320, path: '/?at=55.95,-3.19&name=Edinburgh&lang=sv', expect: /^(Titta|För svagt)/ });
+await visit('small-phone', { ...storm, phone: true, width: 320, path: '/?at=55.95,-3.19&name=Edinburgh&lang=sv', expect: /^(Titta|Det kan synas svagt|Troligen för svagt)/ });
 
 // Every link and file named in every page, in both languages, leads to a file.
 let pages = 0, links = 0;

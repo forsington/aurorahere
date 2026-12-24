@@ -2,7 +2,7 @@
 //
 // 1. The map: how much light falls above each point of the ground, as NOAA's
 //    value times a pattern of folded sheets and rays whose mean is 1.
-// 2. The march: each line of sight is followed through the layer, 92 to 330 km
+// 2. The march: each line of sight is followed through the layer, 88 to 330 km
 //    up. Every point on the way is carried down its magnetic field line to the
 //    map, so rays lean as they do in the sky and meet at the magnetic zenith.
 //
@@ -117,7 +117,7 @@ void main() {
   w.z += a.x * A + b.x * B + c.x * C;
   w.xy += along * (a.y * A + b.y * B + c.y * C);
 
-  float calm = sheets(k + vec3(0.0, 0.0, a.x * 60.0), 260.0, 46.0, 1.0);
+  float calm = sheets(k + vec3(0.0, 0.0, a.x * 60.0), 260.0, 27.0, 1.0);
   float arcs = sheets(w, 92.0, max(mix(5.5, 3.4, g), grain * 1.7), 11.0);
   float more = sheets(w * vec3(1.0, 1.0, 0.92) + vec3(0.0, 0.0, b.z * B * 0.8), 47.0, max(2.7, grain * 1.7), 23.0);
 
@@ -139,7 +139,8 @@ void main() {
   float tall = mix(0.4, clamp(-0.12 + 0.28 * r2 + 0.46 * r1 * r2 + 0.20 * r3, 0.0, 1.0), uStructure * here);
   // Where the lower edge lies: it differs from sheet to sheet and wanders along each of them.
   vec3 low = noise(vec3(k.xy / 210.0 + 41.0, w.z / 34.0)) - 0.5, hem = noise(vec3(s / 31.0 + 7.0, w.z / 60.0)) - 0.5;
-  float foot = clamp(0.5 + uStructure * (1.1 * low.x + 0.5 * hem.x), 0.0, 1.0);
+  float torn = noise(vec3(s / 9.0 + 3.0, w.z / 40.0)).y - 0.5;
+  float foot = clamp(0.5 + uStructure * (0.95 * low.x + 0.45 * hem.x + 0.22 * torn * smoothstep(9.0, 4.0, grain)), 0.0, 1.0);
   light = vec4(F * S, F * S * tall, F, F * S * foot);
 }`;
 
@@ -218,7 +219,7 @@ vec3 foot(vec3 d, float t) {
 }
 float airmass(float el) { el = max(el, 0.0); return 1.0 / (sin(radians(el)) + 0.50572 * pow(el + 6.07995, -1.6364)); }
 
-const float LOW = 92.0 / R, HIGH = 330.0 / R;
+const float LOW = 88.0 / R, HIGH = 330.0 / R;
 
 void main() {
   vec2 q = (gl_FragCoord.xy - uCentre) / uScale;
@@ -268,11 +269,11 @@ void main() {
       vec4 L = abs(dot(normalize(uUp * r0 + d * tm), M)) < 0.45 || max(abs(mid.x - 0.5), abs(mid.y - 0.5)) > 0.498 || dot(p, south ? uWindow[1][2] : uWindow[0][2]) < 0.2 ? vec4(0.0) : textureGrad(uMap, vec3(mid, south ? 1.0 : 0.0), dir * max(len, pixel) * each, vec2(-dir.y, dir.x) * pixel * each);
       vec3 pm = uUp * r0 + d * tm;
       float H = (length(pm) - 1.0) * R;
-      // The foot of a sheet lies between 92 and 104 km: aurora mostly ends near 100. The mean height of the light is that of SHELLS in core/sky.ts.
-      float base = 92.0 + 12.0 * clamp(L.a / max(L.r, 1e-5), 0.0, 1.0);
+      // The foot of a sheet lies between 88 and 108 km: aurora mostly ends near 100. The mean height of the light is that of SHELLS in core/sky.ts.
+      float base = 88.0 + 20.0 * clamp(L.a / max(L.r, 1e-5), 0.0, 1.0);
       if (L.r > 1e-4 && H > base) {
         // Light by height: a soft lower edge, then a tail that is longer in tall rays. Its sum over height is 1.
-        float tail = mix(15.0, 44.0, clamp(L.g / L.r, 0.0, 1.0)), rise = 6.0;
+        float tail = mix(14.0, 42.0, clamp(L.g / L.r, 0.0, 1.0)), rise = 8.0;
         float P = (1.0 - exp(-(H - base) / rise)) * exp(-(H - base) / tail) / (tail - 1.0 / (1.0 / tail + 1.0 / rise));
         green += L.r * P * dt;
       }

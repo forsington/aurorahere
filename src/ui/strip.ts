@@ -9,6 +9,7 @@ export interface StripModel {
   nights: Night[];
   answer: Answer | null;
   names: string[]; // one for each night
+  short: string[]; // for where the name does not fit
   tags: string[]; // "live", "forecast"
   t: number;
   now: number | null;
@@ -92,8 +93,10 @@ export class Strip {
       g.textAlign = 'left';
       font(13, 500);
       g.fillStyle = 'rgba(235,240,245,.92)';
-      const nw = g.measureText(m.names[i]).width;
-      if (nw <= b.w + GAP - 6) g.fillText(m.names[i], b.x, 14);
+      let name = m.names[i];
+      if (g.measureText(name).width > b.w + GAP - 6) name = m.short[i];
+      const nw = g.measureText(name).width;
+      if (nw <= b.w + GAP - 6) g.fillText(name, b.x, 14);
       font(13);
       if (b.w > nw + g.measureText(m.tags[i]).width + 12) {
         g.fillStyle = 'rgba(200,210,220,.62)';
@@ -121,7 +124,7 @@ export class Strip {
       return b ? { b, x: b.x + clamp((t - b.night.start) / (b.night.end - b.night.start), 0, 1) * b.w } : null;
     };
     const a = m.answer;
-    if (a && a.outcome !== 'light' && a.outcome !== 'none' && a.to > a.from) {
+    if (a && a.outcome !== 'light' && a.outcome !== 'none' && a.outcome !== 'inside' && a.to > a.from) {
       const p = place(a.from), q = place(a.to);
       if (p && q && p.b === q.b) {
         g.strokeStyle = 'rgba(240,245,250,.85)';

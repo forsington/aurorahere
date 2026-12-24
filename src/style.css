@@ -60,8 +60,8 @@ svg { width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-width:
 
 #stamp { position: absolute; margin: 0; left: var(--edge); bottom: calc(var(--edge) + env(safe-area-inset-bottom)); font-size: 14px; color: var(--soft); pointer-events: none; }
 body.nights #stamp { bottom: calc(196px + env(safe-area-inset-bottom)); }
-#drawn { position: absolute; right: var(--edge); bottom: calc(172px + env(safe-area-inset-bottom)); z-index: 1; font-size: 13px; color: var(--faint); }
-#drawn:hover { color: var(--ink); }
+#drawn { position: absolute; right: var(--edge); bottom: calc(264px + env(safe-area-inset-bottom)); z-index: 1; max-width: 25ch; text-align: right; text-wrap: balance; font-size: 14px; line-height: 1.35; color: var(--ink); }
+#drawn:hover { color: var(--ink); text-decoration: underline; text-underline-offset: 3px; }
 body.nights main::before { content: ''; position: absolute; inset: auto 0 0; height: 246px; background: linear-gradient(transparent, rgba(6, 8, 12, .30) 28%, rgba(6, 8, 12, .86) 62%); pointer-events: none; }
 #strip { position: absolute; left: var(--edge); bottom: max(18px, env(safe-area-inset-bottom)); width: calc(100% - 2 * var(--edge)); height: 172px; touch-action: none; cursor: ew-resize; visibility: hidden; }
 body.nights #strip { visibility: visible; }
@@ -101,7 +101,7 @@ body.start #headline { margin-top: 20px; }
   #headline { margin-top: 6px; }
   #place { font-size: 17px; }
   #strip { height: 157px; }
-  #drawn { bottom: calc(178px + env(safe-area-inset-bottom)); }
+  #drawn { bottom: calc(300px + env(safe-area-inset-bottom)); font-size: 13px; }
   body.nights #stamp { bottom: calc(172px + env(safe-area-inset-bottom)); }
 }
 @media (max-height: 560px) {

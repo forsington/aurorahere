@@ -32,74 +32,84 @@ The info button says what is measured, what is modelled and what is forecast.
 | --- | --- | --- |
 | Sun and Moon against JPL Horizons, 4 places at 4 times | within 0.006 and 0.017 degrees | `npm test` |
 | Power of the northern aurora, added up from the grid, against the figure NOAA states | 79.8 and 79 GW | `npm test` |
-| Light of the whole sky with sheets and rays, against the model alone, in three skies | 95 to 105% | `npm run smoke` |
-| The same, blurred over 20 degrees, in 90 of 100 directions | 0.89 to 1.23 times the model | `npm run smoke` |
+| Light of the whole sky with sheets and rays, against the model alone, in three skies | 96 to 105% | `npm run smoke` |
+| The same, blurred over 20 degrees, in 90 of 100 directions | 0.88 to 1.23 times the model | `npm run smoke` |
 | Equator-side edge of the fitted oval at Kp 3, 5, 7 and 9, in magnetic latitude | 59.5, 56.6, 53.1 and 49.0 degrees. NOAA's rule of thumb says 60, 56, 52 and 48 | `uv run pipeline/fit_oval.py` |
 
 The checks that came out worse:
 
 - Over 10 degrees instead of 20, the drawn curtains are as far off the model as 0.69 to 1.59 times. That is what gathering light into curtains does. Measured once, before the last changes to the drawing.
-- The plain sky in the browser is within 4, 13 and 5% of the reference calculation in 95 of 100 directions. The test first allowed 10%. It now allows 15, because of Edinburgh.
-- The light of the whole sky was also added up at ten other places and nights, with a reviewer's script. Eight came out at 92 to 105% of the model, Berlin in the storm at 89% and Fairbanks on a quiet night at 119%.
+- The plain sky in the browser is within 4, 13 and 6% of the reference calculation in 95 of 100 directions. The test first allowed 10%. It now allows 15, because of Edinburgh.
+- The light of the whole sky was also added up at ten other places and nights, with a reviewer's script. Eight came out at 95 to 108% of the model, Berlin in the storm at 88% and Fairbanks on a quiet night, when there is next to no light, at 130%.
 - At Kp 1 the fitted oval ends at 61.8 degrees, where NOAA says 64. In every group of Kp the fitted value is below NOAA's mean, by 8 to 16%.
 - On eleven of NOAA's maps from the morning of 24 December 2026, the northern aurora held 13 to 99 GW. The Kp model gave 21 to 52 GW for the same hours. Kp is a three-hour figure and misses single bursts and lulls.
-- A reviewer's timing in Edge found one frame of 140 to 164 ms in every run. The project's own runs did not show it: the longest was 28 ms.
+- A reviewer's timing in Edge found one frame of 140 to 164 ms in every run. The project's own runs did not show it: the longest was 30 ms.
 
 ## When it says "look"
 
-The first version said "look" at far too low a Kp: 1.5 in Stockholm, 3 in Hobart. The brightness the eye needs is now set much higher near the horizon, after two sources: NOAA's rule for how far away aurora can be seen, and how often it is seen in Finland. Below that limit the page says at most that a camera may catch a glow.
+The first version said "look" at far too low a Kp in the middle latitudes: 1.5 in Stockholm, 3 in Hobart. The second was too strict in the far north, where it called ordinary nights in Tromsø too faint. One number for the whole sky cannot do both. High up, sheets are seen one by one against dark sky, so a faint average is enough. Low down they run together into an even glow in the haze, and it takes about 15 times more. The three numbers behind this (`EYE_HIGH`, `EYE_LOW` and `EYE_FALL` in `src/core/sky.ts`) are set after NOAA's rule for how far away aurora can be seen.
 
 The Kp from which each place first gets an answer, on a dark night without a Moon (`TABLE=1 node --test tests/calibration.test.ts`):
 
-| Place | A camera may catch it | Look, by eye | NOAA's view line | SpaceWeatherLive |
+| Place | A camera may catch it | Look, by eye | NOAA's view line | Off by | SpaceWeatherLive |
+| --- | --- | --- | --- | --- | --- |
+| Kilpisjärvi | 0 | 0.5 | 0 | +0.5 | not listed |
+| Tromsø | 0 | 1 | 0 | +1 | 0 |
+| Kiruna | 0 | 0.25 | 0 | +0.25 | not listed |
+| Rovaniemi | 0 | 0.75 | 0 | +0.75 | not listed |
+| Reykjavik | 0 | 0.75 | 0 | +0.75 | 0 |
+| Yellowknife | 0 | 1.25 | 0 | +1.25 | not listed |
+| Churchill | 0 | 0.5 | 0 | +0.5 | not listed |
+| Fairbanks | 0 | 0.25 | 0 | +0.25 | 1 |
+| Umeå | 0 | 2.5 | 2.5 | 0 | 2 |
+| Anchorage | 0 | 2.75 | 3 | -0.25 | 2 |
+| Stockholm | 1.25 | 5.5 | 6.5 | -1 | 4 |
+| Oslo | 0.75 | 5 | 6.25 | -1.25 | 4 |
+| Helsinki | 0.75 | 5 | 6 | -1 | 4 |
+| Göteborg | 2 | 6 | 6.75 | -0.75 | 5 |
+| Edinburgh | 2.75 | 6.5 | 7 | -0.5 | 5 |
+| Copenhagen | 3.5 | 6.75 | 7.25 | -0.5 | not listed |
+| Hamburg | 4.5 | 7.5 | 7.75 | -0.25 | 6 |
+| London | 5.5 | 8.25 | 8.25 | 0 | 7 |
+| Winnipeg | 0.75 | 5 | 6.25 | -1.25 | 2 |
+| Calgary | 1 | 5.25 | 6.5 | -1.25 | 3 |
+| Minneapolis | 3.75 | 7 | 7.5 | -0.5 | 4 |
+| Seattle | 3.75 | 7 | 7.5 | -0.5 | 5 |
+| Chicago | 5.25 | 8 | 8.25 | -0.25 | 5 |
+| Invercargill | 3 | 6.5 | 7 | -0.5 | 4 |
+| Hobart | 3 | 6.5 | 7.25 | -0.75 | 4 |
+| Queenstown | 3.75 | 7 | 7.25 | -0.25 | not listed |
+
+NOAA's view line is equation 2 of [Case and others, 2016](https://doi.org/10.1002/2015SW001320), laid on the same fitted oval. The test fails if any place is more than 1.5 Kp from it, above or below. The worst miss is 1.25, both ways. [SpaceWeatherLive's list](https://www.spaceweatherlive.com/en/help/the-kp-index.html) gives the Kp for a reasonable chance with a clear view to the horizon. It is more generous than this page nearly everywhere, and does not say how it was made. For Winnipeg, Calgary and Minneapolis the two differ by up to 3.
+
+Below the limit the page still says "it may show faintly" while its own chance is 0.15 or more, because the Kp forecast can be off by as much.
+
+The [Finnish Meteorological Institute](https://en.ilmatieteenlaitos.fi/auroras-in-finland) says on how many dark, clear nights aurora is seen. Beside it, how often Kp was high enough by this model from 1996 to 2025 (`node pipeline/nights.ts finland`):
+
+| Place | Nights seen, by FMI | By eye from Kp | Nights with an hour of enough Kp | Dark hours with enough Kp |
 | --- | --- | --- | --- | --- |
-| Tromsø | 0 | 2.5 | 0 | 0 |
-| Fairbanks | 0 | 2 | 0 | 1 |
-| Umeå | 0 | 3 | 2.5 | 2 |
-| Anchorage | 0 | 3 | 3 | 2 |
-| Stockholm | 1.5 | 5 | 6.5 | 4 |
-| Oslo | 1 | 5 | 6.5 | 4 |
-| Helsinki | 1 | 5 | 6 | 4 |
-| Göteborg | 2 | 5.5 | 7 | 5 |
-| Edinburgh | 3 | 6 | 7 | 5 |
-| Copenhagen | 3.5 | 6.5 | 7.5 | not listed |
-| Hamburg | 4.5 | 7.5 | 8 | 6 |
-| London | 5.5 | 8 | 8.5 | 7 |
-| Winnipeg | 1 | 5 | 6.5 | 2 |
-| Calgary | 1 | 5 | 6.5 | 3 |
-| Minneapolis | 4 | 7 | 7.5 | 4 |
-| Seattle | 4 | 7 | 7.5 | 5 |
-| Chicago | 5.5 | 8 | 8.5 | 5 |
-| Invercargill | 3 | 6.5 | 7 | 4 |
-| Hobart | 3 | 6.5 | 7.5 | 4 |
-| Queenstown | 4 | 7 | 7.5 | not listed |
+| Kilpisjärvi | 75% | 0.5 | 83% | 43% |
+| Levi | 50% | 0.5 | 89% | 43% |
+| Saariselkä | 50% | 0.5 | 91% | 45% |
+| Kuusamo | 25% | 1.5 | 70% | 29% |
+| Oulu | 25% | 2 | 53% | 21% |
+| Helsinki | once a month, 3% | 5 | 4% | 1% |
+| Turku | once a month, 3% | 5 | 4% | 1% |
 
-NOAA's view line is equation 2 of [Case and others, 2016](https://doi.org/10.1002/2015SW001320), laid on the same fitted oval. That study found the line too cautious. The test fails if any place gets "look" more than 1.5 Kp below it. [SpaceWeatherLive's list](https://www.spaceweatherlive.com/en/help/the-kp-index.html) gives the Kp for a reasonable chance with a clear view to the horizon. It is more generous than this page everywhere, and does not say how it was made.
+This is the weakest point. The nights come out up to 45 points too many, most of all in Kuusamo, and in Kilpisjärvi 8. Matching these nights would mean leaving NOAA's rule by up to 2.5 Kp in the north, so the two sources cannot both be met with this oval. What is seen lies between the share of dark hours and the share of nights, except in Kuusamo, where it is 4 points under both. One hour of enough Kp does not make a night when people see it. The place pages say so.
 
-The [Finnish Meteorological Institute](https://en.ilmatieteenlaitos.fi/auroras-in-finland) says on how many dark, clear nights aurora is seen. Against that, the share of dark nights from 1996 to 2025 when Kp was high enough by this model (`node pipeline/nights.ts`):
-
-| Place | Seen, FMI | Kp high enough, this model |
-| --- | --- | --- |
-| Kilpisjärvi | 75% | 45% |
-| Levi | 50% | 47% |
-| Saariselkä | 50% | 48% |
-| Kuusamo | 25% | 44% |
-| Oulu | 25% | 36% |
-| Helsinki | once a month, 3% | 5% |
-| Turku | once a month, 3% | 6% |
-
-So it is still generous from Oulu southwards, and too strict in the far north. These figures helped to set the limit, so they show the fit and do not prove it.
+Places well inside the oval, such as Longyearbyen, Ilulissat and Inuvik, get no limit. Kp says little there, and the page says that instead of guessing.
 
 ## Commands
 
 | | |
 | --- | --- |
 | `npm test` | type check and unit tests, on recorded NOAA files |
-| `npm run build` | the site in `dist/`, with 454 pages: 384 places in English, 67 of them in Swedish too, two lists and the front page. Places whose text would be the same as another's are left out |
+| `npm run build` | the site in `dist/`, with 453 pages: 383 places in English, 67 of them in Swedish too, two lists and the front page. Places whose text would be the same as another's are left out |
 | `npm run smoke` | after a build: opens it on recorded data, checks every link and takes pictures (needs Edge or Chrome). `npm run smoke -- /aurorahere/` does the same with the site under a folder, and `npm run smoke -- firefox` or `webkit` in Playwright's browsers |
 | `node pipeline/record.mjs 24` | record NOAA's live files for 24 hours |
 | `uv run pipeline/stars.py` | rebuild one dataset. Also `land.py`, `places.py`, `replay.py`. `archive.py` and then `fit_oval.py` rebuild the oval model |
-| `node pipeline/nights.ts` | nights in a hundred for the place pages, from GFZ's Kp record. Takes about five minutes. `pipeline/choose.ts` picks the places |
+| `node pipeline/nights.ts` | nights in a hundred for the place pages, from GFZ's Kp record. Takes about five minutes. The Kp record is in `fixtures/`. `pipeline/choose.ts` picks the places |
 
 `src/config.ts` holds the site address, a support link, links for guided trips by country, and the address of the weather proxy. While a value is empty, nothing is shown for it.
 
@@ -120,14 +130,16 @@ The cloud forecast comes from MET Norway, straight from each visitor's browser. 
 
 ## Known flaws
 
-- The single curtains and rays are drawn to show how aurora usually gathers. How bright it is and above which places comes from NOAA's model, but where each curtain stands is not known. The page says so under the sky. Sudden bursts are not in the data.
+- The single curtains and rays are drawn to show how aurora usually gathers. How bright it is and above which places comes from NOAA's model, but where each curtain stands is not known. The page says so in the sky. Sudden bursts are not in the data.
 - The height of the light, 100 to 330 km, is a typical profile, not measured that night. The strength of the red light at the top is an assumption.
 - It takes your horizon as flat and your sky as dark. Hills and street lights are not known.
 - Cloud is one number for the whole sky.
+- Near the horizon the lower edges of the curtains still gather into soft level bands in a strong storm.
+- Honningsvåg and other places at the far edge of the oval get their first "look" at Kp 2, where NOAA's rule says 0.
 - The stars stop at magnitude 5.0, 1,574 of them (`uv run pipeline/stars.py`). A dark sky shows several times as many.
 - The Milky Way is a plain band, and the Moon is drawn at twice its size.
 - The chance assumes that a Kp forecast is off by about one step. That figure is an assumption, and the chance has not been tested against sightings. That is why it is given in words.
-- In the storm of 20 January 2026 the page gives Berlin only a glow for the camera at the time of NOAA's one map. How much moonlight raises the limit is an assumption too.
+- How much moonlight raises the limit is an assumption too.
 - Magnetic latitude comes from a centred dipole with a correction from the fit. It can be a degree or two off.
 - NOAA's grid stops at 100, so the very strongest storms look flatter than they are.
 - The storm in the replay has one real map. The rest of that night is modelled from the Kp that was measured.

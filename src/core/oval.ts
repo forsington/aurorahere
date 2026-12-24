@@ -37,6 +37,23 @@ export class KpOval implements Field {
   }
 }
 
+/** Degrees from the middle of the fitted oval at magnetic midnight on a quiet night, towards the pole. */
+export function depth(lat: number, lon: number): number {
+  const m = magnetic(vec(lat, lon)), l = m.lon * RAD, c = Math.cos(l), s = Math.sin(l), c2 = c * c - s * s, s2 = 2 * c * s;
+  const local = m.lat > 0
+    ? P.n1c * c + P.n1s * s + P.n2c * c2 + P.n2s * s2
+    : P.s1c * c + P.s1s * s + P.s2c * c2 + P.s2s * s2;
+  return Math.abs(m.lat) - (P.c0 + P.cCos + local);
+}
+/**
+ * Does a place lie so far on the polar side of the oval that Kp says little about
+ * it? The fit has nothing to say there: aurora inside the oval follows the
+ * magnetic field of the solar wind more than Kp.
+ */
+export const insideOval = (lat: number, lon: number) => depth(lat, lon) > 3.5;
+/** Under the oval or beside it, so that a night without aurora is a weak one and not a distant one. */
+export const nearOval = (lat: number, lon: number) => depth(lat, lon) > -5;
+
 /** Fade from one field to another. */
 export class Blend implements Field {
   private a: Field;

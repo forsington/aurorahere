@@ -63,14 +63,18 @@ export function moonglow(alt: number, phase: number): number {
 
 /**
  * The faintest average glow that shows to the eye, by height and by how bright
- * the sky is. High up, 1.8 kR; low down much more, because haze, town light and
- * trees gather at the horizon and because a thin line of light is easy to miss.
- * The numbers are set against how often aurora is seen in Finland and against
- * NOAA's view line: tests/calibration.test.ts holds them there.
+ * the sky is. NOAA's value is a mean over about a hundred kilometres and three
+ * hours of Kp, while the light gathers in sheets many times brighter. High up
+ * the sheets are seen one by one with dark sky between them, so a mean of 0.8 kR
+ * is enough. Low down they stand behind each other and run together into one even
+ * glow, seen through haze, town light and trees: there it takes about 13.
+ * The three numbers are set so that the first Kp lies near NOAA's view line both
+ * under the oval and far from it: tests/calibration.test.ts holds them there.
+ * The last part, for moonlight and twilight, is an assumption.
  */
-export const EYE_HIGH = 1.8, EYE_LOW = 15.5, EYE_FALL = 14.5;
+export const EYE_HIGH = 0.8, EYE_LOW = 12, EYE_FALL = 40, EYE_LIGHT = 0.12;
 export const eyeNeeds = (sky: number, el = 90) =>
-  EYE_HIGH + EYE_LOW * Math.exp(-Math.max(0, el) / EYE_FALL) + 0.2 * Math.max(0, sky - DARK);
+  EYE_HIGH + EYE_LOW * Math.exp(-((Math.max(0, el) / EYE_FALL) ** 2)) + EYE_LIGHT * Math.max(0, sky - DARK);
 /** The faintest that may be worth a long exposure: about as bright as a dark sky. */
 export const cameraNeeds = (sky: number) => Math.max(1, 0.12 * sky);
 
@@ -121,8 +125,12 @@ export function noaaViewLine(field: Field, lon: number, north: boolean): number 
   const lat = at - (max / 20 + 3); // Case et al. 2016, equation 2
   return north ? lat : -lat;
 }
-/** The same limit from the geometry here: how far away the eye can see it, as dark as it is there now. */
-export function viewLimit(field: Field, lon: number, north: boolean, sun: V3): number | null {
+/**
+ * The same limit from the geometry here: how far away the eye can see it, in the
+ * moonlight there now. Null where the limit lies in daylight or twilight, so the
+ * line ends there instead of bending in towards the pole.
+ */
+export function viewLimit(field: Field, lon: number, north: boolean, sun: V3, moon?: { up(f: Frame): number; phase: number }): number | null {
   const s = north ? 1 : -1, poleward = north ? 0 : 180;
   let start = 0, max = 0;
   for (let a = 40; a < 88; a++) {
@@ -132,19 +140,16 @@ export function viewLimit(field: Field, lon: number, north: boolean, sun: V3): n
   if (flux(max) * KR_PER_FLUX < EYE_HIGH * 0.5) return null;
   let last: number | null = null;
   for (let a = start; a > 25; a -= 0.5) {
-    const f = frameAt(s * a, lon), high = azEl(f, sun).el;
+    const f = frameAt(s * a, lon), sky = moon ? skyglow(-90, moon.up(f), moon.phase) : DARK;
     let seen = false;
-    if (high < -6) {
-      const sky = skyglow(high, -90, 180);
-      for (const el of [8, 13, 20, 30, 45, 90]) {
-        for (const off of el === 90 ? [0] : [-40, 0, 40]) {
-          if (glow(field, f, poleward + off, el) >= eyeNeeds(sky, el)) { seen = true; break; }
-        }
-        if (seen) break;
+    for (const el of [8, 13, 20, 30, 45, 60, 90]) {
+      for (const off of el === 90 ? [0] : [-40, 0, 40]) {
+        if (glow(field, f, poleward + off, el) >= eyeNeeds(sky, el)) { seen = true; break; }
       }
+      if (seen) break;
     }
     if (seen) last = s * a;
     else if (last !== null) break;
   }
-  return last;
+  return last !== null && azEl(frameAt(last, lon), sun).el > -10 ? null : last;
 }

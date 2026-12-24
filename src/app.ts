@@ -40,6 +40,7 @@ const state = {
   replay: null as (Replay & { grids: Grid[] }) | null,
   nights: [] as Night[],
   told: false,
+  waiting: false, // nothing has come from NOAA for a while
   notice: '', // something to say once, such as a refused location
   answer: null as Answer | null,
   limit: [] as [number, number][][],
@@ -68,12 +69,17 @@ const morning = () => {
   const hour = Number(hm(clock()).slice(0, 2));
   return !!n && !state.replay && hour >= 4 && hour < 12 && n.end - clock() < 8 * HOUR && n.start <= clock() + 30 * MIN;
 };
+/** Before sunrise with the first night on the strip still to come: that one is not "tonight". */
+const named = () => {
+  const n = state.nights[0], p = state.place;
+  return !!n && !!p && !state.replay && n.start > clock() + HOUR && Number(hm(clock()).slice(0, 2)) < 12 && azEl(frameAt(p.lat, p.lon), lights(clock()).sun).el < -1;
+};
 function nightName(i: number): string {
   const n = state.nights[i];
   if (!n) return '';
   if (state.replay) return longDate(n.start);
   if (i === 0 && morning()) return s.morning;
-  if (i === (morning() ? 1 : 0)) {
+  if (i === 0 && !named()) {
     const h = Number(hm(Math.max(n.start, clock())).slice(0, 2));
     return h >= 12 && h < 22 ? s.evening : s.tonight;
   }
@@ -89,20 +95,22 @@ function down(): Said {
   const L = state.live, newest = Math.max(L?.grid?.validAt ?? 0, kpMeasuredTo(L?.kp ?? []) ?? 0);
   return newest ? s.stale(...when(newest)) : s.down;
 }
-/** What is missing or older than its limit, in the order it matters. */
+/** What is missing or older than its limit, in the order it matters. Several old ones share a sentence. */
 function gaps(): string[] {
-  const L = state.live, now = Date.now(), out: string[] = [];
+  const L = state.live, now = Date.now(), out: string[] = [], old: [string, number, string][] = [];
   if (!L || state.replay) return out;
   const to = kpMeasuredTo(L.kp);
   if (!L.kp.length) out.push(s.noKp);
   else {
     if (!L.grid) out.push(s.noGrid);
-    else if (Math.abs(now - L.grid.validAt) > LIMITS.map) out.push(s.oldGrid(...when(L.grid.validAt)));
-    if (to !== null && now - to > LIMITS.kp) out.push(s.oldKp(...when(to)));
+    else if (Math.abs(now - L.grid.validAt) > LIMITS.map) old.push([s.oldNames.map, L.grid.validAt, s.oldGrid(...when(L.grid.validAt))]);
+    if (to !== null && now - to > LIMITS.kp) old.push([s.oldNames.kp, to, s.oldKp(...when(to))]);
   }
   const cloud = state.clouds[0]?.t;
   if (state.place && state.cloudsFailed && cloud === undefined) out.push(s.noCloud);
-  else if (cloud !== undefined && now - cloud > LIMITS.cloud) out.push(s.oldCloud(...when(cloud)));
+  else if (cloud !== undefined && now - cloud > LIMITS.cloud) old.push([s.oldNames.cloud, cloud, s.oldCloud(...when(cloud))]);
+  if (old.length === 1) out.push(old[0][2]);
+  else if (old.length) out.push(s.old(old.map(([name, t]) => `${name} ${s.since(...when(t))}`)));
   return out;
 }
 
@@ -111,13 +119,18 @@ function say() {
   document.body.classList.toggle('start', !on && !state.replay);
   document.body.classList.toggle('nights', on && known() && state.nights.length > 0 && state.nights[0].slots.length > 1);
   let said: Said = { headline: '', detail: '' };
-  if (state.live && !known()) said = { ...down() };
+  if (state.waiting && !state.live && !state.replay) said = { ...s.waiting };
+  else if (state.live && !known()) said = { ...down() };
   else if (on && a) {
-    said = s.answer(a, { time: roundTime, night: nightName, morning: a.night === 0 && morning(), past: !!state.replay });
+    said = s.answer(a, { time: roundTime, night: nightName, morning: a.night === 0 && morning(), past: !!state.replay, named: named() });
     if (a.outcome === 'light' && !state.replay) {
       const d = nextDark(state.place!.lat, state.place!.lon, state.t);
       if (d) said.detail = s.darkFrom(fmt({ day: 'numeric', month: 'long' }).format(d));
-    } else said.detail = [said.detail, ...gaps()].filter(Boolean).join(' ');
+    } else {
+      // "If the sky stays clear" has said it already.
+      const bound = a.cloud === null && (byEye(a) || a.outcome === 'camera' || a.outcome === 'faint');
+      said.detail = [said.detail, ...gaps().filter((x) => !bound || x !== s.noCloud)].filter(Boolean).join(' ');
+    }
   } else if (on && state.told) said = { ...s.daylight };
   else if (!on) said.detail = gaps().join(' ');
   if (state.notice) said.detail = [state.notice, said.detail].filter(Boolean).join(' ');
@@ -178,7 +191,7 @@ worker.onmessage = (e: MessageEvent<Reply>) => {
     state.answer = r.answer;
     if (jump && r.answer) {
       jump = false;
-      state.follow = r.answer.now && !state.replay;
+      state.follow = (r.answer.now || r.answer.rest !== null) && !state.replay;
       // A past night opens at the moment of its real map, if that was in the dark.
       const real = state.replay && r.nights[0]?.slots.some((x) => Math.abs(x.t - clock()) < 8 * MIN && x.sun < -8 && x.look.margin >= 1);
       state.t = state.follow || real ? clock() : r.answer.at;
@@ -474,7 +487,8 @@ function paint() {
   const { w, h } = size, r = renderer!;
   if (cellsFor !== state.t) { fillCells(); cellsFor = state.t; }
   const strip = document.body.classList.contains('nights') ? $('strip').clientHeight + 18 : 0;
-  $('drawn').hidden = !(state.sky && state.u > 0.9 && state.structure && lit());
+  const near = nearestSlot();
+  $('drawn').hidden = !(state.sky && state.u > 0.9 && state.structure && lit() && (near!.look.margin > 0.7 || (!state.eye && near!.look.kR > 1)));
   const phone = w < 640, start = !state.place;
   const frame = {
     w, h,
@@ -503,7 +517,7 @@ function paint() {
     stars, sunAlt, moonGlow: glowMoon, skyGlow: glowSky, cloud, eye: shownEye,
     moonNorth: stars.map((row) => row[1] * -0.39778 + row[2] * 0.91748) as V3,
     spill: slot ? slot.look.kR * (1 - cloud * 0.5) : 0,
-    text: ['say', 'tools'].flatMap((id) => { const b = box(id); return [b.left - 4, b.top - 4, b.right + 4, b.bottom + 4]; }),
+    text: ['say', 'tools', 'drawn'].flatMap((id) => { const b = id === 'drawn' ? $(id).getBoundingClientRect() : box(id); return [b.left - 4, b.top - 4, b.right + 4, b.bottom + 4]; }),
     time: age, structure: state.structure ? 1 : 0,
   });
   const g = marks.getContext('2d')!;
@@ -511,14 +525,15 @@ function paint() {
   g.setTransform(dpr, 0, 0, dpr, 0, 0);
   drawMarks(g, {
     view: v, ground, w, h, home, stars, limit: state.limit, s, floor: h - strip,
-    avoid: ['place', 'headline', 'detail', 'tools'].map((id) => $(id).getBoundingClientRect()),
+    avoid: ['place', 'headline', 'detail', 'tools', 'drawn'].map((id) => $(id).getBoundingClientRect()),
     starLight: clamp(1.3 - Math.log2(glowSky / 0.9) / 7, 0, 1) * (1 - cloud * 0.8),
-    best: slot && slot.outcome !== 'none' && slot.outcome !== 'light' && slot.outcome !== 'overhead' && slot.look.el < 60 ? { az: slot.look.az, el: slot.look.el } : null,
+    best: slot && slot.outcome !== 'none' && slot.outcome !== 'light' && slot.outcome !== 'inside' && slot.outcome !== 'overhead' && slot.look.el < 60 ? { az: slot.look.az, el: slot.look.el } : null,
   });
   if (strip) {
     strips.draw({
       nights: state.nights, answer: state.answer, t: state.t, now: clock(),
       names: state.nights.map((_, i) => nightName(i)),
+      short: state.nights.map((n, i) => (state.replay ? fmt({ day: 'numeric', month: 'short' }).format(n.start) : i === 0 && morning() ? s.now : i === 0 && !named() ? s.tonight : cap(fmt({ weekday: 'short' }).format(n.start + Math.min(6 * HOUR, (n.end - n.start) / 3))))),
       tags: state.nights.map((n) => (state.replay ? (state.replay.grids.length > 1 || liveShare(state.t, state.replay.grids[0].validAt) >= 1 ? s.fromMap : s.fromKp)
         : n.slots.some((x) => x.outcome !== 'unknown' && x.sun < -6) ? s.forecast : s.noForecast)),
       label: playhead(slot),
@@ -535,10 +550,10 @@ function box(id: string) {
 function playhead(slot: ReturnType<typeof nearestSlot>): string {
   if (state.follow && !state.replay) return s.now;
   const time = hm(state.t);
-  if (!slot || state.replay || slot.sun >= -6 || slot.outcome === 'none' || slot.outcome === 'light') return time;
+  if (!slot || state.replay || slot.sun >= -6 || slot.outcome === 'none' || slot.outcome === 'light' || slot.outcome === 'inside') return time;
   if (slot.outcome === 'unknown') return `${time}, ${s.noForecast}`;
   if ((slot.cloud ?? 0) > HIDES) return `${time}, ${s.cloud}`;
-  if (!byEye(slot)) return `${time}, ${s.cameraOnly}`;
+  if (!byEye(slot)) return `${time}, ${slot.outcome === 'faint' ? s.faintly : s.cameraOnly}`;
   return `${time}, ${s.chance(slot.chance)}${slot.cloud === null ? ` ${s.ifClear}` : ''}`;
 }
 function nearestSlot() {
@@ -784,8 +799,9 @@ function resize() {
 }
 addEventListener('resize', resize);
 
-async function refresh() {
+async function refresh(arrived?: () => void) {
   const got = await loadLive();
+  arrived?.();
   // Keep the last good answer for anything that failed this time.
   const old = state.live;
   state.live = { ...got, grid: got.grid ?? old?.grid ?? null, kp: got.kp.length ? got.kp : old?.kp ?? [] };
@@ -808,6 +824,12 @@ function firstPose() {
   state.pose.lat = 63;
 }
 
+/** Say that the page is waiting, unless the answer comes at once. */
+function wait() {
+  const t = window.setTimeout(() => { state.waiting = true; say(); }, 900);
+  return () => { clearTimeout(t); state.waiting = false; };
+}
+
 async function start() {
   sight(1);
   firstPose();
@@ -827,8 +849,10 @@ async function start() {
   if (saved && typeof saved.name === 'string' && Number.isFinite(saved.lat) && Number.isFinite(saved.lon)) void go(saved, true);
   else void goAddress();
   const wanted = params.get('replay');
+  const done = wait();
   if (wanted) await listed;
-  if (wanted && replays.some((r) => r.id === wanted)) await replay(wanted); else await refresh();
+  if (wanted && replays.some((r) => r.id === wanted)) await replay(wanted); else await refresh(done);
+  done();
   setInterval(() => { if (!document.hidden) void refresh(); }, 5 * MIN);
   document.addEventListener('visibilitychange', () => { if (!document.hidden && Date.now() - (state.live?.at ?? 0) > 5 * MIN) void refresh(); });
 }

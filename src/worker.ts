@@ -1,6 +1,7 @@
 import { Grid } from './core/ovation.ts';
 import { HOUR, answer, fieldAt, outlook, type Answer, type Inputs, type Night } from './core/outlook.ts';
-import { lights } from './core/ephemeris.ts';
+import { lights, moonFrom } from './core/ephemeris.ts';
+import { azEl, type Frame } from './core/geo.ts';
 import { viewLimit } from './core/sky.ts';
 import type { CloudStep, KpStep } from './core/feeds.ts';
 
@@ -30,10 +31,10 @@ self.onmessage = (e: MessageEvent<Ask>) => {
     const nights = outlook(inp);
     reply = { id: a.id, kind: 'outlook', nights, answer: answer(nights, (a.past || a.frames.length) && nights.length ? nights[0].start - HOUR : a.now) };
   } else {
-    const field = fieldAt(inp, a.now), sun = lights(a.now).sun, runs: [number, number][][] = [];
+    const field = fieldAt(inp, a.now), l = lights(a.now), moon = { up: (f: Frame) => azEl(f, moonFrom(l, f.up)).el, phase: l.phase }, runs: [number, number][][] = [];
     for (const north of [true, false]) {
       const raw: (number | null)[] = [];
-      for (let lon = 0; lon < 360; lon += 4) raw.push(viewLimit(field, lon, north, sun));
+      for (let lon = 0; lon < 360; lon += 4) raw.push(viewLimit(field, lon, north, l.sun, moon));
       // One pass of smoothing hides the half-degree steps of the search.
       const n = raw.length;
       const even = raw.map((v, i) => {
