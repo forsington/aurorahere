@@ -32,7 +32,7 @@ The info button says what is measured, what is modelled and what is forecast.
 | --- | --- | --- |
 | Sun and Moon against JPL Horizons, 4 places at 4 times | within 0.006 and 0.017 degrees | `npm test` |
 | Power of the northern aurora, added up from the grid, against the figure NOAA states | 79.8 and 79 GW | `npm test` |
-| Light of the whole sky with sheets and rays, against the model alone, in three skies | 96 to 105% | `npm run smoke` |
+| Light of the whole sky with sheets and rays, against the model alone, in three skies | 95 to 105% | `npm run smoke` |
 | The same, blurred over 20 degrees, in 90 of 100 directions | 0.89 to 1.23 times the model | `npm run smoke` |
 | Equator-side edge of the fitted oval at Kp 3, 5, 7 and 9, in magnetic latitude | 59.5, 56.6, 53.1 and 49.0 degrees. NOAA's rule of thumb says 60, 56, 52 and 48 | `uv run pipeline/fit_oval.py` |
 
