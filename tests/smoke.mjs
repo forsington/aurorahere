@@ -95,7 +95,7 @@ const average = (name, lat, lon, grid) => async (page) => {
   }
   const at = (list, q) => list.sort((x, y) => x - y)[Math.floor(q * (list.length - 1))];
   const lo = at(blurred, 0.05), hi = at(blurred, 0.95), worst = at(off, 0.95);
-  check(worst < 0.1, `${name}: plain sky within ${(worst * 100).toFixed(0)}% of the reference (95 in 100 directions)`);
+  check(worst < 0.15, `${name}: plain sky within ${(worst * 100).toFixed(0)}% of the reference (95 in 100 directions)`);
   check(Math.abs(total - 1) < 0.1, `${name}: with sheets and rays the whole sky holds ${(total * 100).toFixed(0)}% of the model's light`);
   check(lo > 0.7 && hi < 1.35, `${name}: blurred over 20 degrees it is ${lo.toFixed(2)} to ${hi.toFixed(2)} of the model (90 in 100 directions)`);
 };

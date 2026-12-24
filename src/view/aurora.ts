@@ -279,6 +279,6 @@ void main() {
   float inAir = exp(-uAlt * R / 9.0);
   float el = degrees(asin(clamp(b, -1.0, 1.0)));
   float through = mix(1.0, pow(10.0, -0.4 * ${f(EXTINCTION)} * airmass(el)), inAir);
-  vec2 kR = vec2(green, red * 0.30) * ${f(KR_PER_FLUX)} * through;
+  vec2 kR = vec2(green, red * 0.24) * ${f(KR_PER_FLUX)} * through;
   glow = uPack > 0.5 ? vec4(sqrt(kR / 400.0), 0.0, 1.0) : vec4(kR, 0.0, 1.0);
 }`;

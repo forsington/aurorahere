@@ -124,11 +124,11 @@ vec3 land(vec3 d, float el, vec3 above) {
     rough += (noise2(p / size) - 0.5) * show * keep;
     size *= 4.5;
   }
-  vec3 dirt = vec3(0.019, 0.022, 0.027) + vec3(0.030, 0.034, 0.042) * uMoonGlow / 12.0 + vec3(0.10, 0.11, 0.12) * smoothstep(-9.0, 4.0, uSunAlt);
-  dirt += mix(vec3(0.72, 0.86, 0.80), GREEN, 0.6) * min(0.05, uSpill * 0.0016);
-  dirt *= 1.0 + 0.55 * rough;
+  vec3 dirt = vec3(0.030, 0.034, 0.041) + vec3(0.040, 0.046, 0.056) * uMoonGlow / 12.0 + vec3(0.10, 0.11, 0.12) * smoothstep(-9.0, 4.0, uSunAlt);
+  dirt += mix(vec3(0.72, 0.86, 0.80), GREEN, 0.6) * min(0.085, uSpill * 0.0032);
+  dirt *= 1.0 + 0.75 * rough;
   // Far ground fades into the air above the horizon, but stays darker than the sky.
-  return mix(dirt, above * 0.62, 0.75 * exp(el / 2.2));
+  return mix(dirt, above * 0.7, 0.5 * exp(el / 1.5));
 }
 
 void main() {

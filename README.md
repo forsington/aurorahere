@@ -14,7 +14,11 @@ Then open http://localhost:5313. It speaks English and Swedish (`?lang=sv`).
 
 NOAA publishes a live map of the aurora. Most sites show that map. This one puts you under it.
 
-For every direction in your sky, it follows the line of sight out to the glowing layer, 100 to 215 km up, finds the point on the ground beneath, and reads NOAA's value there. Adding the layers together, with the air in between, gives the brightness of that part of the sky. The globe and the sky are the same scene: choosing a place moves the camera down through the layer to the ground.
+For every direction in your sky, it follows the line of sight through the glowing layer, 100 to 330 km up, goes down the magnetic field line from each point, and reads NOAA's value where it lands. Adding it all together, with the air in between, gives the brightness of that part of the sky.
+
+NOAA's value is an average over about a hundred kilometres, and real aurora gathers in folded sheets and rays. So the light is shared out that way: one plain arc on a quiet night, rayed arcs when it is active, many folds in a storm. The sheets run along magnetic latitude and the rays along the field, which is why they meet above you when it is overhead. `npm run smoke` checks that this only moves the light about. The plain average is a switch in the info panel, and `structure` in `src/config.ts`.
+
+The globe and the sky are the same scene: choosing a place moves the camera down through the layer to the ground.
 
 Whether you can see it depends on what it competes with, so the Sun, the Moon and its phase, and the cloud forecast all count. The eye and the camera are shown apart, because a faint aurora looks grey to the eye and green to a phone.
 
@@ -24,22 +28,22 @@ The info button says what is measured, what is modelled and what is forecast.
 
 ## How well it holds up
 
-| Check | Result |
-| --- | --- |
-| Sun and Moon against JPL Horizons, 4 places at 4 times | within 0.006 and 0.017 degrees |
-| Power of the northern aurora, added up from the grid, against the figure NOAA states | 79.8 and 79 GW |
-| Equator-side edge of the fitted oval at Kp 3, 5, 7 and 9, in magnetic latitude | 59.5, 56.6, 53.1 and 49.0 degrees. NOAA's rule of thumb says 60, 56, 52 and 48 |
-| How far away it can be seen, against NOAA's view line | 5.5 to 8.5 degrees of latitude further, on two active maps. A [study of sightings](https://doi.org/10.1002/2015SW001320) found NOAA's line too cautious, but this one may be too generous |
-| Frame time on the globe, in flight and on the time strip | 16.7 ms at 2880 by 1800 (headless Edge on an Apple laptop) |
+| Check | Result | From |
+| --- | --- | --- |
+| Sun and Moon against JPL Horizons, 4 places at 4 times | within 0.006 and 0.017 degrees | `npm test` |
+| Power of the northern aurora, added up from the grid, against the figure NOAA states | 79.8 and 79 GW | `npm test` |
+| Light of the whole sky with sheets and rays, against the model alone, in three skies | @TOTAL@ | `npm run smoke` |
+| The same, blurred over 20 degrees, in 90 of 100 directions | @BLUR@ times the model | `npm run smoke` |
+| Equator-side edge of the fitted oval at Kp 3, 5, 7 and 9, in magnetic latitude | 59.5, 56.6, 53.1 and 49.0 degrees. NOAA's rule of thumb says 60, 56, 52 and 48 | `uv run pipeline/fit_oval.py` |
 
-The first two are part of `npm test`.
+How far away the aurora can be seen comes out 5.5 to 8.5 degrees of latitude further than NOAA's view line, on two active maps (`npm test` prints both). A [study of sightings](https://doi.org/10.1002/2015SW001320) found NOAA's line too cautious, but this one may be too generous.
 
 ## Commands
 
 | | |
 | --- | --- |
 | `npm test` | type check and unit tests, on recorded NOAA files |
-| `npm run build` | the site in `dist/`, with a page for each of 364 places |
+| `npm run build` | the site in `dist/`, with 422 pages: 364 places in English, 55 of them in Swedish too, two lists and the front page (`find dist -name index.html` lists them) |
 | `npm run smoke` | after a build: opens it on recorded data and takes pictures (needs Edge or Chrome) |
 | `node pipeline/record.mjs 24` | record NOAA's live files for 24 hours |
 | `uv run pipeline/stars.py` | rebuild one dataset. Also `land.py`, `places.py`, `replay.py`. `archive.py` and then `fit_oval.py` rebuild the oval model |
@@ -48,9 +52,11 @@ It is a static site: `dist/` can be served from anywhere. `src/config.ts` holds 
 
 ## Known flaws
 
-- It draws the average glow of NOAA's model. Real aurora has rays, arcs and sudden bursts, and those are not in the data.
+- The single curtains and rays are drawn to show how aurora usually gathers. How bright it is and above which places comes from NOAA's model, but where each curtain stands is not known. Sudden bursts are not in the data.
+- The height of the light, 100 to 330 km, is a typical profile, not measured that night. The strength of the red light at the top is an assumption.
 - It takes your horizon as flat and your sky as dark. Hills and street lights are not known.
 - Cloud is one number for the whole sky.
+- The Milky Way is a plain band, and the Moon is drawn at twice its size.
 - The chance assumes that a Kp forecast is off by about one step. That figure is an assumption, and the chance has not been tested against sightings.
 - Magnetic latitude comes from a centred dipole with a correction from the fit. It can be a degree or two off.
 - NOAA's grid stops at 100, so the very strongest storms look flatter than they are.
@@ -61,6 +67,6 @@ It is a static site: `dist/` can be served from anywhere. `src/config.ts` holds 
 
 Aurora, solar wind and Kp: NOAA Space Weather Prediction Center. Cloud: MET Norway, CC BY 4.0. Past Kp: GFZ Helmholtz Centre for Geosciences, CC BY 4.0. Places: GeoNames, CC BY 4.0. Coastlines: Natural Earth. Stars: Wikidata. Details in [DATA-LICENSES.md](DATA-LICENSES.md). Not made or endorsed by any of them.
 
-AI agents (Claude) built this project unattended over a few days in December 2026.
+Built unattended by AI agents (Claude) in December 2026.
 
 MIT licence for the code.

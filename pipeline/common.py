@@ -22,7 +22,7 @@ def fetch(url: str, name: str, pause: float = 0.0) -> Path:
         return path
     path.parent.mkdir(parents=True, exist_ok=True)
     req = urllib.request.Request(url, headers={"User-Agent": "aurorahere-pipeline/1.0"})
-    for attempt in range(4):
+    for attempt in range(20):
         try:
             with urllib.request.urlopen(req, timeout=120) as r:
                 body = r.read()
@@ -30,13 +30,13 @@ def fetch(url: str, name: str, pause: float = 0.0) -> Path:
             time.sleep(pause)
             return path
         except urllib.error.HTTPError as e:
-            if attempt == 3 or e.code != 429:
+            if attempt == 19 or e.code != 429:
                 raise
-            wait = min(900, int(e.headers.get("Retry-After") or 60)) + 5
+            wait = min(900, int(e.headers.get("Retry-After") or 60)) + 60
             print("asked to wait", wait, "s for", name)
             time.sleep(wait)
         except Exception as e:  # noqa: BLE001
-            if attempt == 3:
+            if attempt >= 3:
                 raise
             print("retry", name, e)
             time.sleep(8 * (attempt + 1))
