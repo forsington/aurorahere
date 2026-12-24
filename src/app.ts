@@ -54,11 +54,17 @@ const hm = (t: number) => fmt({ hour: '2-digit', minute: '2-digit', hourCycle: '
 const roundTime = (t: number) => hm(Math.round(t / (15 * MIN)) * 15 * MIN);
 const longDate = (t: number) => fmt({ day: 'numeric', month: 'long', year: 'numeric' }).format(t);
 const cap = (x: string) => x[0].toUpperCase() + x.slice(1);
+/** Is the first night on the strip nearly over? */
+const morning = () => {
+  const n = state.nights[0];
+  return !!n && !state.replay && Number(fmt({ hour: 'numeric', hourCycle: 'h23' }).format(clock())) >= 4 && n.end - clock() < 8 * HOUR && n.start <= clock() + 30 * MIN;
+};
 function nightName(i: number): string {
   const n = state.nights[i];
   if (!n) return '';
   if (state.replay) return longDate(n.start);
-  if (i === 0) return s.tonight;
+  if (i === 0 && morning()) return s.morning;
+  if (i === (morning() ? 1 : 0)) return s.tonight;
   // A night is named after its evening.
   const evening = n.start + Math.min(6 * HOUR, (n.end - n.start) / 3);
   const day = fmt({ weekday: 'long' }).format(evening);
@@ -69,7 +75,7 @@ function say() {
   const a = state.answer, on = !!state.place;
   document.body.classList.toggle('start', !on && !state.replay);
   document.body.classList.toggle('nights', on && state.nights.length > 0 && state.nights[0].slots.length > 1);
-  const said = on && a ? s.answer(a, roundTime, nightName) : { headline: '', detail: '' };
+  const said = on && a ? s.answer(a, roundTime, nightName, a.night === 0 && morning()) : { headline: '', detail: '' };
   $('headline').textContent = said.headline;
   $('detail').textContent = said.detail;
   const flip = $('flip');
@@ -362,7 +368,7 @@ function paint() {
       nights: state.nights, answer: state.answer, t: state.t, now: clock(),
       names: state.nights.map((_, i) => nightName(i)),
       tags: state.nights.map((n) => (state.replay ? '' : n.slots.some((x) => x.live > 0.5) ? s.live : s.forecast)),
-      label: state.follow && !state.replay ? s.now : `${hm(state.t)}${slot && slot.sun < -6 && !state.replay ? `, ${s.chance(outOfTen(slot.chance))}` : ''}`,
+      label: state.follow && !state.replay ? s.now : `${hm(state.t)}${slot && slot.sun < -6 && !state.replay ? `, ${(slot.cloud ?? 0) > 0.8 && slot.look.margin >= 1 ? s.cloud : s.chance(outOfTen(slot.chance))}` : ''}`,
       hour: (t) => { const [a, b] = hm(t).split(':'); return { hour: b === '00' ? Number(a) : -1, text: a }; },
     });
   }

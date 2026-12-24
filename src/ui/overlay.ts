@@ -119,55 +119,81 @@ function limitLabel(g: CanvasRenderingContext2D, m: Marks, map: number, font: (p
 }
 
 /**
- * Fists at arm's length, stacked from the horizon to the top of the glow. Each
- * is ten degrees high, drawn at its true size on this sky.
+ * One fist at arm's length standing on the horizon, ten degrees high at its true
+ * size on this sky, and a scale in fists from there up to the top of the glow.
  */
 function fists(g: CanvasRenderingContext2D, m: Marks, near: number, font: (px: number, wt?: number) => void) {
-  const f = frameAt(m.home!.lat, m.home!.lon), n = Math.max(1, Math.min(9, Math.round(m.best!.top / 10)));
-  let side = 1;
+  const f = frameAt(m.home!.lat, m.home!.lon), top = Math.max(10, Math.min(90, Math.round(m.best!.top / 5) * 5));
   // Beside the brightest part, on whichever side has more room.
   const mid = project(m.view, lookDir(f, m.best!.az, 0));
-  if (mid && mid.x > m.w * 0.62) side = -1;
-  const az = m.best!.az + side * 17;
-  g.strokeStyle = `rgba(232,238,246,${0.55 * near})`;
-  g.lineWidth = 1.2;
-  let last: { x: number; y: number } | null = null;
-  for (let i = 0; i < n; i++) {
-    const a = project(m.view, lookDir(f, az, i * 10)), b = project(m.view, lookDir(f, az, i * 10 + 10));
-    if (!a || !b) return;
-    const size = Math.hypot(b.x - a.x, b.y - a.y);
-    g.save();
-    g.translate(a.x, a.y);
-    g.rotate(Math.atan2(b.x - a.x, a.y - b.y));
-    fist(g, size, side);
-    g.restore();
-    last = b;
+  const side = mid && mid.x > m.w * 0.62 ? -1 : 1, az = m.best!.az + side * 19;
+  const foot = project(m.view, lookDir(f, az, 0)), up = project(m.view, lookDir(f, az, 10));
+  if (!foot || !up) return;
+  g.save();
+  g.translate(foot.x, foot.y);
+  g.rotate(Math.atan2(up.x - foot.x, foot.y - up.y));
+  fist(g, Math.hypot(up.x - foot.x, up.y - foot.y), side, near);
+  g.restore();
+  g.strokeStyle = `rgba(232,238,246,${0.5 * near})`;
+  g.lineWidth = 1;
+  let end = up;
+  g.beginPath();
+  if (top > 10) g.moveTo(up.x, up.y - 4);
+  for (let el = 12; el <= top; el += 1) {
+    const p = project(m.view, lookDir(f, az, el));
+    if (!p) break;
+    g.lineTo(p.x, p.y);
+    end = p;
   }
-  if (!last) return;
+  for (let el = 20; el <= top; el += 10) {
+    const a = project(m.view, lookDir(f, az, el)), b = project(m.view, lookDir(f, az, el - 1));
+    if (!a || !b) break;
+    const d = Math.hypot(a.x - b.x, a.y - b.y) || 1, nx = ((b.y - a.y) / d) * 5, ny = ((a.x - b.x) / d) * 5;
+    g.moveTo(a.x - nx, a.y - ny);
+    g.lineTo(a.x + nx, a.y + ny);
+  }
+  g.stroke();
   font(13, 500);
   g.textAlign = 'center';
-  g.fillStyle = `rgba(232,238,246,${0.85 * near})`;
-  g.fillText(m.s.fists(n), last.x, last.y - 8);
-}
-/** The back of a closed hand seen end on: four knuckles and a thumb. `h` is its height. */
-function fist(g: CanvasRenderingContext2D, h: number, side: number) {
-  g.scale(side, 1);
-  const y = (k: number) => -h * k, x = (k: number) => h * k;
-  g.beginPath();
-  // Four fingers, one above the other, their ends rounded.
-  for (let i = 0; i < 4; i++) {
-    const lo = 0.02 + i * 0.24, hi = lo + 0.24, out = [0.36, 0.42, 0.44, 0.40][i];
-    g.moveTo(x(-0.30), y(lo));
-    g.lineTo(x(out - 0.10), y(lo));
-    g.bezierCurveTo(x(out + 0.03), y(lo), x(out + 0.03), y(hi), x(out - 0.10), y(hi));
-    if (i === 3) g.lineTo(x(-0.30), y(hi));
+  g.fillStyle = `rgba(232,238,246,${0.9 * near})`;
+  // Keep the words on the screen when the scale runs off the top.
+  if (end.y > 30) g.fillText(m.s.fists(top), end.x, end.y - 9);
+  else {
+    g.textAlign = 'left';
+    const p = project(m.view, lookDir(f, az, 15));
+    if (p) g.fillText(m.s.fists(top), p.x + 10, p.y);
   }
-  // The heel of the hand, and the thumb laid across.
-  g.moveTo(x(-0.30), y(0.02));
-  g.bezierCurveTo(x(-0.46), y(0.2), x(-0.46), y(0.8), x(-0.30), y(0.98));
-  g.moveTo(x(-0.34), y(0.80));
-  g.bezierCurveTo(x(-0.12), y(0.78), x(0.02), y(0.66), x(0.10), y(0.50));
-  g.bezierCurveTo(x(0.14), y(0.40), x(0.02), y(0.34), x(-0.05), y(0.44));
-  g.bezierCurveTo(x(-0.12), y(0.54), x(-0.22), y(0.56), x(-0.30), y(0.55));
+}
+/** A closed hand held out with the thumb on top. `h` is its height in pixels. */
+function fist(g: CanvasRenderingContext2D, h: number, side: number, near: number) {
+  g.scale(side * h, -h);
+  g.beginPath();
+  g.moveTo(-0.34, 0.03);
+  // Four finger ends down the far side.
+  const ends = [0.24, 0.29, 0.31, 0.27];
+  g.lineTo(0.12, 0.03);
+  for (let i = 0; i < 4; i++) {
+    const lo = 0.03 + i * 0.195, hi = lo + 0.195, x = ends[i];
+    g.bezierCurveTo(x + 0.08, lo, x + 0.08, hi, i === 3 ? 0.16 : 0.15 + (ends[i + 1] - 0.24), hi);
+  }
+  // The thumb lies over the top.
+  g.bezierCurveTo(0.26, 0.82, 0.25, 0.98, 0.11, 0.975);
+  g.bezierCurveTo(-0.06, 0.97, -0.20, 0.95, -0.34, 0.86);
+  g.bezierCurveTo(-0.43, 0.62, -0.43, 0.28, -0.34, 0.03);
+  g.closePath();
+  g.fillStyle = `rgba(9,12,17,${0.72 * near})`;
+  g.fill();
+  g.lineWidth = 1.3 / h;
+  g.strokeStyle = `rgba(232,238,246,${0.75 * near})`;
+  g.stroke();
+  g.beginPath();
+  for (let i = 1; i < 4; i++) {
+    const y = 0.03 + i * 0.195;
+    g.moveTo(0.15, y);
+    g.lineTo(-0.02, y + 0.004);
+  }
+  g.moveTo(0.16, 0.81);
+  g.bezierCurveTo(0.04, 0.815, -0.06, 0.79, -0.14, 0.73);
+  g.strokeStyle = `rgba(232,238,246,${0.5 * near})`;
   g.stroke();
 }

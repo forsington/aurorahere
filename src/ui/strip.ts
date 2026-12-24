@@ -16,7 +16,7 @@ export interface StripModel {
   hour(t: number): { hour: number; text: string };
 }
 interface Box { x: number; w: number; night: Night }
-const GAP = 14, TOP = 40, FOOT = 20;
+const GAP = 14, TOP = 44, FOOT = 20;
 
 export class Strip {
   readonly canvas: HTMLCanvasElement;
@@ -172,7 +172,8 @@ export class Strip {
       if (!high || q.moon > high.moon) high = q;
     }
     g.stroke();
-    if (!high || high.moon < 3) return;
+    const first = b.night.slots[0], final = b.night.slots[b.night.slots.length - 1];
+    if (!high || high.moon < 3 || high === first || high === final) return;
     const [x, y] = this.xy(b, high, plotH, high.moon / 90), r = 5;
     const next = b.night.slots.at(-1)!.lit > b.night.slots[0].lit ? 1 : -1; // waxing: lit on the right
     g.fillStyle = 'rgb(52,57,65)';

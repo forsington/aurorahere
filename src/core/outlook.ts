@@ -69,7 +69,7 @@ const seen = (margin: number) => (margin <= 0 ? 0 : 1 / (1 + margin ** -2.4));
 export function outcomeOf(look: Look, sky: number, sun: number, zenith: number): Outcome {
   if (sun > -6) return 'light';
   if (look.margin < 1) return look.kR >= cameraNeeds(sky) ? 'camera' : 'none';
-  if (look.el >= 60 || zenith >= look.kR / look.margin) return 'overhead';
+  if (look.el >= 60 || (zenith >= look.kR / look.margin && zenith >= look.kR * 0.3)) return 'overhead';
   return look.el >= 20 || look.top >= 35 ? 'high' : 'low';
 }
 
@@ -131,6 +131,7 @@ export function outlook(inp: Inputs): Night[] {
       .slice(0, first === last ? 1 : 3);
     if (first === last) spans = [{ start: first, end: first }];
   }
+  else if (spans[0].start < inp.now - HOUR) spans[0].start = inp.now - HOUR; // the past needs little room
   return spans.map(({ start, end }) => {
     const slots: Slot[] = [];
     if (end === start) return { start, end, slots: [slotAt(inp, f, start)] };
@@ -177,7 +178,7 @@ export function answer(all: Night[], now: number): Answer | null {
   const windows = all.map((n) => bestWindow(n, now));
   let i = 0;
   // Near dawn with little left, the coming night is the useful one.
-  if (all[0].end - now < 2.5 * HOUR && (windows[0]?.best.chance ?? 0) < 0.15 && windows[1]) i = 1;
+  if (all[0].end - now < 5 * HOUR && (windows[0]?.best.chance ?? 0) < 0.15 && windows[1]) i = 1;
   const w = windows[i];
   if (!w) {
     const mid = (all[i].start + all[i].end) / 2;

@@ -19,10 +19,12 @@ export interface Strings {
   live: string;
   forecast: string;
   tonight: string;
+  morning: string;
   near(name: string): string;
   compass: string[]; // N NE E SE S SW W NW
-  fists(n: number): string;
+  fists(degrees: number): string;
   chance(n: number): string;
+  cloud: string;
   viewLimit: string;
   mapTime(time: string): string;
   replayTime(date: string, time: string): string;
@@ -35,10 +37,10 @@ export interface Strings {
   working: string;
   support: string;
   tours(place: string): string;
-  answer(a: Answer, time: (t: number) => string, night: (i: number) => string): Said;
+  answer(a: Answer, time: (t: number) => string, night: (i: number) => string, morning: boolean): Said;
 }
 
-const EN_DIR = ['north', 'north-east', 'east', 'south-east', 'south', 'south-west', 'west', 'north-west'];
+const EN_DIR = ['north', 'northeast', 'east', 'southeast', 'south', 'southwest', 'west', 'northwest'];
 const SV_DIR = ['norr', 'nordost', 'öster', 'sydost', 'söder', 'sydväst', 'väster', 'nordväst'];
 const compassPoint = (az: number) => Math.round((((az % 360) + 360) % 360) / 45) % 8;
 /** Degrees people can use: whole fives, and "under 5" is still about 5. */
@@ -63,10 +65,12 @@ export const en: Strings = {
   live: 'live',
   forecast: 'forecast',
   tonight: 'Tonight',
+  morning: 'This morning',
   near: (n) => `Near ${n}`,
   compass: ['N', 'NE', 'E', 'SE', 'S', 'SW', 'W', 'NW'],
-  fists: (n) => (n === 1 ? '1 fist, 10°' : `${n} fists, ${n * 10}°`),
+  fists: (d) => `${d / 10} ${d === 10 ? 'fist' : 'fists'}, ${d}°`,
   chance: (n) => (n >= 9 ? '9 in 10' : n <= 0 ? 'no chance' : `${n} in 10`),
+  cloud: 'cloud',
   viewLimit: 'Can be seen from here',
   mapTime: (t) => `The aurora at ${t}`,
   replayTime: (d, t) => `Recorded ${d}, ${t}`,
@@ -79,24 +83,25 @@ export const en: Strings = {
   working: 'Reading the sky',
   support: 'Support this site',
   tours: (p) => `Guided aurora trips near ${p}`,
-  answer(a, time, night) {
+  answer(a, time, night, morning) {
+    const when = morning ? 'this morning' : 'tonight';
     const dir = EN_DIR[compassPoint(a.az)];
-    const span = a.now ? `now, until ${time(a.to)}` : `${time(a.from)} to ${time(a.to)}`;
+    const span = a.to <= a.from ? 'now' : a.now ? `now, until ${time(a.to)}` : `${time(a.from)} to ${time(a.to)}`;
     const detail: string[] = [];
     const later = a.better !== null ? `${night(a.better)} looks better.` : '';
-    if (a.outcome === 'light') return { headline: 'It does not get dark enough here tonight.', detail: later };
+    if (a.outcome === 'light') return { headline: `It does not get dark enough here ${when}.`, detail: later };
     if (a.outcome === 'none' || (a.outcome !== 'camera' && a.chance < 0.05 && a.cloud !== 'most')) {
-      return { headline: 'Not from here tonight.', detail: ['The aurora stays too far away.', later].filter(Boolean).join(' ') };
+      return { headline: `Not from here ${when}.`, detail: ['The aurora stays too far away.', later].filter(Boolean).join(' ') };
     }
     const height = a.outcome === 'overhead'
       ? 'It should reach overhead.'
       : a.top > a.el * 1.8 && a.top >= 25
-        ? `Brightest about ${five(a.el)} degrees up in the ${dir}, reaching ${five(a.top)}.`
+        ? `Brightest about ${five(a.el)} degrees up in the ${dir}, reaching ${a.top >= 85 ? 'overhead' : five(a.top)}.`
         : `Low, about ${five(a.el)} degrees up in the ${dir}.`;
     if (a.cloud === 'most') {
       detail.push(a.outcome === 'camera' ? 'It would be faint even in a clear sky.' : `Behind the cloud: ${height[0].toLowerCase()}${height.slice(1)}`);
       if (later) detail.push(later);
-      return { headline: 'Cloud will probably hide it tonight.', detail: detail.join(' ') };
+      return { headline: `Cloud will probably hide it ${when}.`, detail: detail.join(' ') };
     }
     if (a.outcome === 'camera') {
       detail.push(`Point it ${dir}, ${a.now ? 'now' : `around ${time(a.at)}`}. Too faint for the eye.`);
@@ -107,7 +112,7 @@ export const en: Strings = {
     if (a.cloud === 'some') detail.push('Cloud may hide it.');
     if (a.moon) detail.push('Moonlight will wash out the faint parts.');
     if (later) detail.push(later);
-    const headline = a.outcome === 'camera' ? 'Only a camera will catch it tonight.'
+    const headline = a.outcome === 'camera' ? `Only a camera will catch it ${when}.`
       : a.outcome === 'overhead' ? `Look up ${span}.`
         : `Look ${dir} ${span}.`;
     return { headline, detail: detail.join(' ') };
@@ -132,10 +137,12 @@ export const sv: Strings = {
   live: 'just nu',
   forecast: 'prognos',
   tonight: 'I natt',
+  morning: 'I morse',
   near: (n) => `Nära ${n}`,
   compass: ['N', 'NO', 'O', 'SO', 'S', 'SV', 'V', 'NV'],
-  fists: (n) => (n === 1 ? '1 knytnäve, 10°' : `${n} knytnävar, ${n * 10}°`),
+  fists: (d) => `${String(d / 10).replace('.', ',')} ${d === 10 ? 'knytnäve' : 'knytnävar'}, ${d}°`,
   chance: (n) => (n >= 9 ? '9 av 10' : n <= 0 ? 'ingen chans' : `${n} av 10`),
+  cloud: 'moln',
   viewLimit: 'Kan ses härifrån',
   mapTime: (t) => `Norrskenet klockan ${t}`,
   replayTime: (d, t) => `Inspelat ${d}, ${t}`,
@@ -148,24 +155,25 @@ export const sv: Strings = {
   working: 'Läser himlen',
   support: 'Stöd sidan',
   tours: (p) => `Guidade norrskensturer nära ${p}`,
-  answer(a, time, night) {
+  answer(a, time, night, morning) {
+    const when = morning ? 'nu på morgonen' : 'i natt';
     const dir = SV_DIR[compassPoint(a.az)];
-    const span = a.now ? `nu, fram till ${time(a.to)}` : `mellan ${time(a.from)} och ${time(a.to)}`;
+    const span = a.to <= a.from ? 'nu' : a.now ? `nu, fram till ${time(a.to)}` : `mellan ${time(a.from)} och ${time(a.to)}`;
     const later = a.better !== null ? `${night(a.better)} ser bättre ut.` : '';
     const detail: string[] = [];
-    if (a.outcome === 'light') return { headline: 'Det blir inte tillräckligt mörkt här i natt.', detail: later };
+    if (a.outcome === 'light') return { headline: `Det blir inte tillräckligt mörkt här ${when}.`, detail: later };
     if (a.outcome === 'none' || (a.outcome !== 'camera' && a.chance < 0.05 && a.cloud !== 'most')) {
-      return { headline: 'Inte härifrån i natt.', detail: ['Norrskenet håller sig för långt bort.', later].filter(Boolean).join(' ') };
+      return { headline: `Inte härifrån ${when}.`, detail: ['Norrskenet håller sig för långt bort.', later].filter(Boolean).join(' ') };
     }
     const height = a.outcome === 'overhead'
       ? 'Det bör nå rakt över dig.'
       : a.top > a.el * 1.8 && a.top >= 25
-        ? `Starkast omkring ${five(a.el)} grader upp i ${dir}, och når ${five(a.top)}.`
+        ? `Starkast omkring ${five(a.el)} grader upp i ${dir}, och når ${a.top >= 85 ? 'rakt över dig' : five(a.top)}.`
         : `Lågt, omkring ${five(a.el)} grader upp i ${dir}.`;
     if (a.cloud === 'most') {
       detail.push(a.outcome === 'camera' ? 'Det vore svagt även med klar himmel.' : `Bakom molnen: ${height[0].toLowerCase()}${height.slice(1)}`);
       if (later) detail.push(later);
-      return { headline: 'Moln döljer det troligen i natt.', detail: detail.join(' ') };
+      return { headline: `Moln döljer det troligen ${when}.`, detail: detail.join(' ') };
     }
     if (a.outcome === 'camera') {
       detail.push(`Rikta den mot ${dir}, ${a.now ? 'nu' : `omkring ${time(a.at)}`}. För svagt för ögat.`);
@@ -176,7 +184,7 @@ export const sv: Strings = {
     if (a.cloud === 'some') detail.push('Moln kan dölja det.');
     if (a.moon) detail.push('Månljuset tar de svaga delarna.');
     if (later) detail.push(later);
-    const headline = a.outcome === 'camera' ? 'Bara en kamera fångar det i natt.'
+    const headline = a.outcome === 'camera' ? `Bara en kamera fångar det ${when}.`
       : a.outcome === 'overhead' ? `Titta uppåt ${span}.`
         : `Titta mot ${dir} ${span}.`;
     return { headline, detail: detail.join(' ') };

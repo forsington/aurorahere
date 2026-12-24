@@ -88,12 +88,12 @@ const vec3 LINE = vec3(0.36, 1.0, 0.56);
 vec3 aurora(float kR) {
   // In space, and on a long exposure, the line shows its colour. A dark-adapted
   // eye sees faint glow as grey, and green only when it is strong.
-  float cam = 1.0 - exp(-pow(kR * 0.17, 0.78));
+  float cam = 1.0 - exp(-pow(kR * 0.078, 0.82));
   vec3 photo = LINE * cam + vec3(1.0) * smoothstep(0.75, 1.0, cam) * 0.22;
   float need = max(1.0, 0.3 * uSkyGlow);
   float x = kR / need;
   float seen = kR * x / (x + 0.6);
-  float e = 0.72 * (1.0 - exp(-pow(seen * 0.085, 0.72))) * smoothstep(0.1, 1.2, x);
+  float e = min(0.7, 0.12 * log2(1.0 + seen * 0.35)) * smoothstep(0.1, 1.2, x);
   vec3 tint = mix(vec3(0.74, 0.86, 0.82), LINE, smoothstep(3.0, 26.0, kR) * 0.8);
   return mix(photo, tint * e, uEye * uGround);
 }
@@ -148,7 +148,7 @@ void main() {
     float s = dot(p, uSun);
     float day = smoothstep(-0.16, 0.34, s);
     float facing = -dot(p, d);
-    vec3 night = mix(vec3(0.010, 0.014, 0.021), vec3(0.027, 0.032, 0.040), land);
+    vec3 night = mix(vec3(0.011, 0.017, 0.027), vec3(0.046, 0.053, 0.063), land);
     vec3 light = mix(vec3(0.080, 0.125, 0.170), vec3(0.215, 0.245, 0.265), land);
     col = mix(night, light, day) * (0.55 + 0.45 * smoothstep(0.0, 0.7, facing));
     // The thin air at the edge, lit where the Sun reaches.
@@ -156,15 +156,14 @@ void main() {
     vec3 dirt = vec3(0.017, 0.019, 0.023) + vec3(0.05, 0.055, 0.06) * smoothstep(-9.0, 4.0, uSunAlt);
     col = mix(col, dirt * (1.0 + 0.5 * exp(el / 5.0)), smoothstep(0.55, 1.0, uGround));
   } else {
-    float near = tan(0.0);
-    vec3 space = vec3(0.006, 0.008, 0.013);
+        vec3 space = vec3(0.006, 0.008, 0.013);
     // Air glowing past the edge of the globe, on the day side.
     float closest = r0 * sqrt(max(0.0, 1.0 - b * b)) - 1.0;
     if (b < 0.0 && closest > 0.0) {
       vec3 p = normalize(uUp * r0 - d * r0 * b);
-      space += vec3(0.16, 0.27, 0.40) * exp(-closest * 95.0) * smoothstep(-0.2, 0.35, dot(p, uSun)) * (1.0 - uGround);
+      space += vec3(0.16, 0.27, 0.40) * exp(-closest * 95.0) * (0.14 + 0.86 * smoothstep(-0.2, 0.35, dot(p, uSun))) * (1.0 - uGround);
     }
-    col = mix(space, firmament(d, el), smoothstep(0.35, 1.0, uGround)) + near;
+    col = mix(space, firmament(d, el), smoothstep(0.35, 1.0, uGround));
   }
 
   float inAir = exp(-uAlt * ${f(EARTH_KM)} / 9.0);
@@ -183,7 +182,7 @@ ${SHELLS.map(([km, w]) => `  sum += ${f(w)} * shell(d, b, ${f(+(km / EARTH_KM).t
     // Cloud is known only as a share of the whole sky, so it is an even veil.
     float veil = uCloud * smoothstep(0.75, 1.0, uGround);
     vec3 grey = vec3(0.055, 0.060, 0.068) + vec3(0.30, 0.33, 0.36) * smoothstep(-7.0, 6.0, uSunAlt) + vec3(0.03) * uMoonGlow / 12.0;
-    col = mix(col, grey, veil * 0.72);
+    col = mix(col, grey, veil * 0.42);
   }
   col += (hash(gl_FragCoord.xy) - 0.5) / 255.0;
   colour = vec4(col, 1.0);
@@ -212,10 +211,10 @@ void main() {
   float limit = 6.2 - 1.25 * log2(max(uSkyGlow, 0.9) / 0.9) * 0.6;
   float mag = aMagTint.x + mix(0.0, 0.2 * air, uGround);
   float light = pow(10.0, -0.4 * (mag - 1.2));
-  float fade = mix(0.5, clamp((limit - mag) * 0.7, 0.0, 1.0) * (1.0 - 0.85 * uCloud), uGround);
-  float size = clamp(1.15 + 0.85 * sqrt(light), 1.2, 3.2);
+  float fade = mix(0.8, clamp((limit - mag) * 0.7, 0.0, 1.0) * (1.0 - 0.65 * uCloud), uGround);
+  float size = clamp(1.5 + 0.9 * sqrt(light), 1.5, 3.6);
   gl_PointSize = size * uDpr;
-  float a = clamp(0.22 + 0.62 * pow(light, 0.55), 0.0, 1.0) * fade;
+  float a = clamp(0.30 + 0.70 * pow(light, 0.5), 0.0, 1.0) * fade;
   float warm = clamp(aMagTint.y, -0.2, 1.6);
   vec3 tint = mix(vec3(0.80, 0.88, 1.0), vec3(1.0, 0.84, 0.68), clamp(warm / 1.5 + 0.1, 0.0, 1.0));
   vColour = vec4(tint, a);
