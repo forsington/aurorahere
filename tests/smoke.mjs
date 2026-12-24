@@ -172,7 +172,7 @@ await visit('list-to-place', { ...active, path: '/places/', act: async (p) => {
 const at = (time) => ({ ...active, time });
 await visit('noaa-down-globe', { ...active, noaa: 'down', expect: /^NOAA is not answering/ });
 await visit('noaa-down-place', { ...active, noaa: 'down', path: '/?at=69.65,18.96', expect: /^NOAA is not answering/ });
-await visit('map-6-hours-old', { ...at('2026-12-24T11:30:00Z'), path: '/?at=69.65,18.96&name=Troms%C3%B8', expect: /Some of this is old: NOAA’s map from 24 December 2026, 06:\d\d, the cloud forecast from 24 December 2026, 06:00/ });
+await visit('map-6-hours-old', { ...at('2026-12-24T11:30:00Z'), path: '/?at=69.65,18.96&name=Troms%C3%B8', expect: /Some of this is old: NOAA’s map from 24 December 2026, 07:00, the cloud forecast from 24 December 2026, 06:00/ });
 await visit('map-6-hours-old-globe', { ...at('2026-12-24T11:30:00Z'), then: async (p) => {
   const stamp = await p.textContent('#stamp');
   check(/^From NOAA’s Kp forecast for 24 December 2026, /.test(stamp), `map-6-hours-old-globe: "${stamp}"`);
