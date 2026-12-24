@@ -1,6 +1,6 @@
 // One camera for both views. In space it looks down at the globe. On the ground
 // it looks at the horizon. Moving between them is a single path.
-import { DEG, RAD, add, clamp, cross, dot, frameAt, lonOf, latOf, mix, norm, scale, smooth, vec, type V3 } from '../core/geo.ts';
+import { RAD, add, clamp, cross, dot, frameAt, lonOf, latOf, mix, norm, scale, smooth, vec, type V3 } from '../core/geo.ts';
 
 export interface View {
   up: V3; // unit vector to the camera
@@ -28,7 +28,7 @@ export interface Frame2D { w: number; h: number; horizon: number; globeX: number
 export function view(p: Pose, home: { lat: number; lon: number } | null, u: number, f: Frame2D): View {
   const from = vec(p.lat, p.lon);
   const goal = home ? vec(home.lat, home.lon) : from;
-  const move = smooth(0, 0.62, u);
+  const move = smooth(0, 0.52, u);
   const up = slerp(from, goal, move);
   // Height falls evenly on a log scale, so the ground rushes up at the end.
   const lo = 2e-5;
@@ -87,4 +87,3 @@ export function projectGround(v: View, lat: number, lon: number): { x: number; y
   const s = project(v, ray);
   return s && { ...s, facing };
 }
-export const degreesAcross = (v: View, px: number) => 2 * Math.atan(px / v.scale / 2) * 2 * DEG * 0.5;

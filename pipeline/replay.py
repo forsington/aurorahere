@@ -7,6 +7,7 @@
   uv run pipeline/replay.py
 
 The storm of 20 January 2026 is NOAA's own file as the Wayback Machine saved it.
+There is one grid from that night.
 The other nights come from pipeline/record.mjs (see NIGHTS).
 """
 import datetime as dt
@@ -19,7 +20,7 @@ from PIL import Image
 from common import OUT, RAW, ROOT, fetch
 
 UTC = dt.timezone.utc
-STORM = "20260120162821"
+STORMS = [("2026-01-20", "20260120162821")]
 # id, first and last moment to use, hours between frames
 NIGHTS: list[tuple[str, str, str, float]] = []
 
@@ -34,6 +35,7 @@ def read(raw: bytes):
     c = np.array(d["coordinates"])
     a[c[:, 1] + 90, c[:, 0] % 360] = np.clip(c[:, 2], 0, 100)
     a[0], a[180] = a[1], a[179]
+    a[65:116] = 0  # a false band along the equator, see src/core/ovation.ts
     return ms(d["Forecast Time"]), ms(d["Observation Time"]), a
 
 
@@ -64,8 +66,10 @@ def pack(name: str, frames, kp, source: str):
 
 def main() -> None:
     src = "services.swpc.noaa.gov/json/ovation_aurora_latest.json"
-    storm = read(fetch(f"https://web.archive.org/web/{STORM}id_/https://{src}", f"wayback/{STORM}.json").read_bytes())
-    index = [pack("2026-01-20", [storm], gfz_kp(storm[0], storm[0]), f"NOAA SWPC, by way of web.archive.org capture {STORM}")]
+    index = []
+    for name, stamp in STORMS:
+        storm = read(fetch(f"https://web.archive.org/web/{stamp}id_/https://{src}", f"wayback/{stamp}.json").read_bytes())
+        index.append(pack(name, [storm], gfz_kp(storm[0], storm[0]), f"NOAA SWPC, by way of web.archive.org capture {stamp}"))
     grids = sorted((ROOT / "fixtures" / "recorded").glob("*/ovation_aurora_latest.json.gz"))
     for name, start, end, every in NIGHTS:
         frames: list = []

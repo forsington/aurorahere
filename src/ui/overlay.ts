@@ -23,6 +23,7 @@ export interface Marks {
   stars: V3[];
   starLight: number; // 0 when the sky is too bright for figures
   limit: [number, number][][];
+  floor: number; // marks stop here, above the strip
   s: Strings;
 }
 
@@ -61,7 +62,7 @@ export function drawMarks(g: CanvasRenderingContext2D, m: Marks) {
     g.textAlign = 'center';
     for (let i = 0; i < 24; i++) {
       const p = project(v, lookDir(f, i * 15, 0));
-      if (!p || p.x < -40 || p.x > m.w + 40) continue;
+      if (!p || p.x < -40 || p.x > m.w + 40 || p.y + 26 > m.floor) continue;
       const big = i % 3 === 0;
       g.fillStyle = `rgba(225,232,240,${(big ? 0.85 : 0.3) * near})`;
       g.fillRect(p.x - 0.5, p.y + 1, 1, big ? 7 : 4);

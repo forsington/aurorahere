@@ -93,7 +93,7 @@ vec3 aurora(float kR) {
   float need = max(1.0, 0.3 * uSkyGlow);
   float x = kR / need;
   float seen = kR * x / (x + 0.6);
-  float e = min(0.7, 0.12 * log2(1.0 + seen * 0.35)) * smoothstep(0.1, 1.2, x);
+  float e = min(0.7, 0.14 * log2(1.0 + seen * 0.45)) * smoothstep(0.1, 1.2, x);
   vec3 tint = mix(vec3(0.74, 0.86, 0.82), LINE, smoothstep(3.0, 26.0, kR) * 0.8);
   return mix(photo, tint * e, uEye * uGround);
 }
@@ -102,8 +102,7 @@ vec3 firmament(vec3 d, float el) {
   // The sky's own light: night, twilight towards the Sun, moonlight.
   vec3 c = vec3(0.012, 0.016, 0.026) + vec3(0.010, 0.012, 0.014) * exp(-max(el, 0.0) / 14.0);
   vec3 flatSun = normalize(uSun - uUp * dot(uSun, uUp) + 1e-5);
-  vec3 flatD = normalize(d - uUp * dot(d, uUp) + 1e-5);
-  float side = dot(flatSun, flatD) * 0.5 + 0.5;
+  float side = dot(flatSun, d) * 0.5 + 0.5; // even at the zenith, where no side is nearer
   float day = smoothstep(-7.0, 6.0, uSunAlt);
   float dusk = smoothstep(-17.0, -5.0, uSunAlt) * (1.0 - smoothstep(-2.0, 9.0, uSunAlt));
   float low = exp(-max(el, 0.0) / mix(7.0, 16.0, smoothstep(-15.0, -3.0, uSunAlt)));

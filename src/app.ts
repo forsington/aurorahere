@@ -336,16 +336,14 @@ function paint() {
   frame.globeR = (Math.min(phone ? w * 0.94 : w * 0.8, (h - strip) * (start ? 0.88 : 0.86)) / 2) * (2.6 / state.pose.far) ** 1.2;
   const v = (now2 = view(state.pose, state.place, state.u, frame));
   const l = lights(state.t), home = state.place;
-  let sunAlt = -40, moonAlt = -40, moonDir = l.moon, cloud = 0, up = v.up;
+  let sunAlt = -40, moonAlt = -40, moonDir = l.moon, cloud = 0;
   if (home) {
     const f = frameAt(home.lat, home.lon);
-    up = f.up;
     moonDir = moonFrom(l, f.up);
     sunAlt = azEl(f, l.sun).el;
     moonAlt = azEl(f, moonDir).el;
     cloud = state.replay ? 0 : cloudAt(state.clouds, state.t) ?? 0;
   }
-  void up;
   const glowMoon = moonglow(moonAlt, l.phase), glowSky = skyglow(sunAlt, moonAlt, l.phase);
   const ground = state.u;
   const stars = starMatrix(state.t);
@@ -359,7 +357,7 @@ function paint() {
   g.setTransform(dpr, 0, 0, dpr, 0, 0);
   const slot = nearestSlot();
   drawMarks(g, {
-    view: v, ground, w, h, home, stars, limit: state.limit, s,
+    view: v, ground, w, h, home, stars, limit: state.limit, s, floor: h - strip,
     starLight: clamp(1.3 - Math.log2(glowSky / 0.9) / 7, 0, 1) * (1 - cloud * 0.8),
     best: slot && slot.outcome !== 'none' && slot.outcome !== 'light' ? { az: slot.look.az, top: slot.look.top } : null,
   });

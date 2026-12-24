@@ -49,6 +49,9 @@ export function parseOvation(json: unknown): Grid {
     seen++;
   }
   if (seen < cells.length) throw new Error('OVATION file has gaps');
+  // The files also carry a false band along the equator, up to 16 in a storm: it
+  // is where the two hemispheres are joined. No aurora is modelled there.
+  cells.fill(0, (90 - 25) * LONS, (90 + 25 + 1) * LONS);
   // The files carry stray values in the row at each pole itself. They are far
   // from any oval, so take the row beside it.
   for (const [row, from] of [[0, 1], [180, 179]]) {
