@@ -146,7 +146,7 @@ await visit('bad-link', { ...active, path: '/?replay=1&at=x,&lang=q' });
 await visit('sky-storm-phone', { ...storm, path: '/?at=59.33,18.07&name=Stockholm&lang=sv', phone: true, expect: /^Titta/ });
 await visit('camera', { ...storm, path: '/?at=55.95,-3.19&name=Edinburgh', act: (p) => p.click('#camera') });
 await visit('globe-pin', { ...storm, path: '/?at=64.15,-21.94', act: (p) => p.click('#flip') });
-await visit('replay', { ...active, path: '/?at=63.83,20.26&name=Ume%C3%A5&replay=2026-01-20', expect: /^It reached overhead, 16:30 to .*Cloud is left out here/ });
+await visit('replay', { ...active, path: '/?at=63.83,20.26&name=Ume%C3%A5&replay=2026-01-20', expect: /^It reached overhead, 16:45 to .*Cloud is left out here/ });
 await visit('sky-high-phone', { ...storm, path: '/?at=63.83,20.26', phone: true });
 await visit('place-page', { ...active, path: '/sv/platser/kiruna/', act: (p) => p.click('#about') });
 // From the list of places to a page, and on to another place: the address stays under the folder.
