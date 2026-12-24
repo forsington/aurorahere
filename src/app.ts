@@ -325,7 +325,7 @@ function pace(dt: number) {
   frames++;
   if (dt > 21) late++;
   if (frames < 45) return;
-  if (late > 14 && renderer!.detail > 0.2) renderer!.detail *= 0.75;
+  if (late > 14 && renderer!.detail > 0.35) renderer!.detail *= 0.75;
   frames = late = 0;
 }
 

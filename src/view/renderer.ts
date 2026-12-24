@@ -49,8 +49,8 @@ export class Renderer {
   private glowTo: WebGLFramebuffer;
   private glowSize = { w: 0, h: 0 };
   private pack: boolean;
-  /** Pixels of the march for each pixel of the screen. Lowered when frames are late. */
-  detail = 0.5;
+  /** Pixels of the march for each CSS pixel. Lowered when frames are late. */
+  detail = 1;
   /** Total power in the map now shown, both hemispheres' stronger one, in GW. */
   power = 0;
   private active = 0;
@@ -244,7 +244,7 @@ export class Renderer {
 
   /** Both passes of the aurora. The map is kept when nothing in it has changed. */
   private aurora(s: Scene, box: Box) {
-    const gl = this.gl, c = gl.canvas as HTMLCanvasElement;
+    const gl = this.gl;
     gl.disable(gl.BLEND);
     gl.bindVertexArray(this.vao.screen);
     gl.activeTexture(gl.TEXTURE0);
@@ -259,7 +259,9 @@ export class Renderer {
       gl.uniform1f(this.map.u.uActive, this.active);
       gl.uniform1f(this.map.u.uStructure, s.structure);
       gl.viewport(0, 0, MAP_SIZE, MAP_SIZE);
-      const south = dot(s.view.up, MAG_AXES.m) < 0, sides = [0, 1].filter((i) => s.ground <= 0.42 || (i === 1) === south);
+      // Only the ovals that can be in sight: within 45 degrees of a magnetic pole, over the horizon.
+      const pole = Math.acos(dot(s.view.up, MAG_AXES.m)) * DEG, far = (Math.acos(1 / (1 + s.view.alt)) + Math.acos(1 / (1 + 330 / EARTH_KM))) * DEG + 45;
+      const south = pole > 90, sides = [0, 1].filter((i) => (i === 1) === south || (s.ground <= 0.42 && (i ? 180 - pole : pole) < far));
       const fill = (prog: Prog, k: number) => {
         for (const side of sides) {
           gl.uniform1i(prog.u.uSide, side);
@@ -276,7 +278,7 @@ export class Renderer {
       gl.uniform1f(this.even.u.uRadius, mix(300, RADIUS, smooth(0.12, 0.42, s.ground)));
       fill(this.even, 1);
     }
-    const w = Math.max(2, Math.round(c.width * this.detail)), h = Math.max(2, Math.round(c.height * this.detail));
+    const w = Math.max(2, Math.round(box.w * this.detail)), h = Math.max(2, Math.round(box.h * this.detail));
     if (w !== this.glowSize.w || h !== this.glowSize.h) {
       this.glowSize = { w, h };
       gl.bindTexture(gl.TEXTURE_2D, this.glow);
@@ -309,7 +311,9 @@ export class Renderer {
     return { w, h, kR };
   }
 
+  last: Scene | null = null;
   draw(s: Scene) {
+    this.last = s;
     const gl = this.gl, c = gl.canvas as HTMLCanvasElement, d = this.dpr;
     const box = { x: 0, y: 0, w: c.width / d, h: c.height / d };
     this.aurora(s, box);
