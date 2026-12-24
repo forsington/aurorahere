@@ -27,7 +27,7 @@ self.onmessage = (e: MessageEvent<Ask>) => {
   let reply: Reply;
   if (a.kind === 'outlook') {
     const nights = outlook(inp);
-    reply = { id: a.id, kind: 'outlook', nights, answer: answer(nights, a.past ? nights[0].start : a.now) };
+    reply = { id: a.id, kind: 'outlook', nights, answer: answer(nights, a.past && nights.length ? nights[0].start : a.now) };
   } else {
     const field = fieldAt(inp, a.now), runs: [number, number][][] = [];
     for (const north of [true, false]) {

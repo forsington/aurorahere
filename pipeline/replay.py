@@ -5,14 +5,16 @@
 """Pack past nights for the replay: NOAA's grids as grey PNGs, with Kp beside.
 
   uv run pipeline/replay.py
+  uv run pipeline/replay.py 2026-12-24     add the night that begins on this date,
+                                           from what pipeline/record.mjs has saved
 
 The storm of 20 January 2026 is NOAA's own file as the Wayback Machine saved it.
 There is one grid from that night.
-The other nights come from pipeline/record.mjs (see NIGHTS).
 """
 import datetime as dt
 import gzip
 import json
+import sys
 
 import numpy as np
 from PIL import Image
@@ -21,8 +23,6 @@ from common import OUT, RAW, ROOT, fetch
 
 UTC = dt.timezone.utc
 STORMS = [("2026-01-20", "20260120162821")]
-# id, first and last moment to use, hours between frames
-NIGHTS: list[tuple[str, str, str, float]] = []
 
 
 def ms(s: str) -> int:
@@ -71,12 +71,17 @@ def main() -> None:
         storm = read(fetch(f"https://web.archive.org/web/{stamp}id_/https://{src}", f"wayback/{stamp}.json").read_bytes())
         index.append(pack(name, [storm], gfz_kp(storm[0], storm[0]), f"NOAA SWPC, by way of web.archive.org capture {stamp}"))
     grids = sorted((ROOT / "fixtures" / "recorded").glob("*/ovation_aurora_latest.json.gz"))
-    for name, start, end, every in NIGHTS:
+    for name in sys.argv[1:]:
+        # Half-hour steps from early afternoon to the next morning, in European time.
+        start, every = f"{name}T13:00:00Z", 0.5
+        end = f"{dt.date.fromisoformat(name) + dt.timedelta(days=1)}T09:00:00Z"
         frames: list = []
         for p in grids:
             f = read(p.read_bytes())
             if ms(start) <= f[0] <= ms(end) and (not frames or f[0] - frames[-1][0] >= every * 3600000 - 240000):
                 frames.append(f)
+        if len(frames) < 3:
+            sys.exit(f"only {len(frames)} grids recorded for {name}")
         last = [p for p in sorted((ROOT / "fixtures" / "recorded").glob("*/noaa-planetary-k-index-forecast.json.gz"))][-1]
         kp = [[ms(r["time_tag"] + "Z"), r["kp"]] for r in json.loads(gzip.decompress(last.read_bytes())) if r["observed"] == "observed"]
         index.append(pack(name, frames, kp, "NOAA SWPC, recorded live by pipeline/record.mjs"))

@@ -107,7 +107,7 @@ const index: Record<'en' | 'sv', Map<string, string[]>> = { en: new Map(), sv: n
 
 function page(path: string, up: string, lang: 'en' | 'sv', title: string, desc: string, facts: string, data: string, other: string | null) {
   const alt = site && other ? `<link rel="alternate" hreflang="${lang === 'en' ? 'sv' : 'en'}" href="${site}${other}">` : '';
-  const canon = site ? `<link rel="canonical" href="${site}${path}">${alt}<meta property="og:url" content="${site}${path}">` : '';
+  const canon = site ? `<link rel="canonical" href="${site}${path}">${alt}<meta property="og:url" content="${site}${path}"><meta property="og:image" content="${site}/og.jpg">` : '';
   const html = shell
     .replace('<html lang="en">', `<html lang="${lang}" data-root="${up}" data-lang="${lang}"${data}>`)
     .replace(/<title>.*?<\/title>/, `<title>${esc(title)}</title>`)
@@ -144,5 +144,5 @@ if (site) {
   writeFileSync(new URL('robots.txt', dist), `User-agent: *\nAllow: /\nSitemap: ${site}/sitemap.xml\n`);
 }
 // The front page keeps its place for facts empty.
-writeFileSync(new URL('index.html', dist), shell.replace('<!--facts-->', '').replace('<!--head-->', site ? `<link rel="canonical" href="${site}/">` : ''));
+writeFileSync(new URL('index.html', dist), shell.replace('<!--facts-->', '').replace('<!--head-->', site ? `<link rel="canonical" href="${site}/"><meta property="og:image" content="${site}/og.jpg">` : ''));
 console.log(`${urls.length} pages for ${chosen.size} places${site ? ', with a sitemap' : ' (no sitemap: siteUrl is empty)'}`);

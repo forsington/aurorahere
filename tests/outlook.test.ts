@@ -4,7 +4,7 @@ import { cloudAt, kpAt, parseKp, parseMetNorway, type KpStep } from '../src/core
 import { lights } from '../src/core/ephemeris.ts';
 import { HOUR, answer, bestWindow, nights, outcomeOf, outlook, type Inputs } from '../src/core/outlook.ts';
 import { KpOval } from '../src/core/oval.ts';
-import { parseOvation } from '../src/core/ovation.ts';
+import { Grid, parseOvation } from '../src/core/ovation.ts';
 import { en, sv } from '../src/ui/strings.ts';
 import { json } from './helpers.ts';
 
@@ -107,6 +107,17 @@ test('a recorded storm answers for the moment it was recorded', () => {
   assert.ok(a.now && a.chance > 0.9 && a.top >= 60);
   assert.equal(en.answer(a, String, String, false).headline, 'Look north now.');
   assert.equal(sv.answer(a, String, String, false).headline, 'Titta mot norr nu.');
+});
+
+test('a recorded night uses its own grids and only the hours they cover', () => {
+  const g = parseOvation(json('noaa/ovation-storm.json')), quiet = parseOvation(json('noaa/ovation-quiet.json'));
+  const frames = [0, 1, 2, 3, 4].map((h) => new Grid(h < 3 ? quiet.cells : g.cells, g.validAt + h * HOUR, g.madeFrom + h * HOUR));
+  const inp: Inputs = { lat: 59.33, lon: 18.07, now: g.validAt, live: null, frames, kp: steady(0), clouds: [] };
+  const o = outlook(inp), a = answer(o, inp.now)!;
+  assert.equal(o.length, 1);
+  assert.equal(o[0].start, frames[0].validAt);
+  assert.equal(o[0].end, frames[4].validAt);
+  assert.ok(a.from >= frames[2].validAt && a.to === frames[4].validAt, 'the bright part is the end of it');
 });
 
 test('both languages fill every string and leave nothing undefined', () => {

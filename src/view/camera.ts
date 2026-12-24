@@ -34,7 +34,7 @@ export function view(p: Pose, home: { lat: number; lon: number } | null, u: numb
   const lo = 2e-5;
   const alt = u >= 1 ? lo : Math.exp(mix(Math.log(p.far), Math.log(lo), smooth(0, 1, u) ** 1.15));
   const fr = frameAt(latOf(up), lonOf(up));
-  const turn = smooth(0.3, 1, u);
+  const turn = smooth(0.22, 0.94, u);
   const head = shortest(0, p.az) * smooth(0.1, 0.85, u);
   const pitch = mix(-90, p.pitch, turn);
   const flat = add(scale(fr.north, Math.cos(head * RAD)), fr.east, Math.sin(head * RAD));
