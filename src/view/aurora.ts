@@ -52,7 +52,7 @@ uniform float uTime;       // seconds
 uniform float uActive;     // 0 on a quiet night, 1 in a storm, from the power in the map
 uniform int uSide;         // 0 north, 1 south
 uniform float uStructure;  // 0 is the plain average
-out vec4 light;            // green, green times height, red, unused
+out vec4 light;            // green, green times height, the model's own value, unused
 ${NOISE}
 float value(vec3 p) {
   // Smooth (cubic B-spline) reading of the one-degree grid in four taps.
@@ -136,9 +136,56 @@ void main() {
   // Some of the light is always spread out between the sheets.
   float S = mix(1.0, mix(0.22, 1.0, drawn), uStructure);
   // Strong rays reach higher.
-  float tall = mix(0.4, clamp(0.16 + 0.42 * r2 + 0.62 * r1 * r2 + 0.25 * r3 * here, 0.0, 1.0), uStructure * here);
-  float red = F * smoothstep(3.0, 11.0, F) * mix(1.0, S, 0.45);
-  light = vec4(F * S, F * S * tall, red, 1.0);
+  float tall = mix(0.4, clamp(-0.12 + 0.28 * r2 + 0.46 * r1 * r2 + 0.20 * r3, 0.0, 1.0), uStructure * here);
+  light = vec4(F * S, F * S * tall, F, 1.0);
+}`;
+
+/**
+ * Between the two: the pattern has mean 1 over a country, not over a piece of
+ * sky. Here it is scaled until the light within about 100 km is the model's.
+ */
+export const evenFrag = `#version 300 es
+precision highp float;
+uniform highp sampler2DArray uMap;
+uniform int uSide;
+uniform vec2 uReach;
+uniform float uRadius;    // km
+out vec4 light;           // green, green times height, red, unused
+// How much to scale by, from one of the small copies, joined up with cubic
+// weights. A ratio of means comes out low and a mean of ratios high, each by
+// about a sixth; between them the total is kept.
+float scaleAt(vec2 uv, int lod) {
+  ivec2 last = textureSize(uMap, lod).xy - 1;
+  vec2 x = uv * vec2(last + 1) - 0.5, i = floor(x), t = x - i;
+  vec2 w[4];
+  w[0] = (1.0 - t) * (1.0 - t) * (1.0 - t) / 6.0;
+  w[1] = (4.0 - 6.0 * t * t + 3.0 * t * t * t) / 6.0;
+  w[3] = t * t * t / 6.0;
+  w[2] = 1.0 - w[0] - w[1] - w[3];
+  float sum = 0.0, all = 0.0, model = 0.0, drawn = 0.0;
+  for (int b = 0; b < 4; b++) for (int a = 0; a < 4; a++) {
+    vec4 c = texelFetch(uMap, ivec3(clamp(ivec2(i) + ivec2(a - 1, b - 1), ivec2(0), last), uSide), lod);
+    if (c.b < 1e-4) continue;
+    float k = w[a].x * w[b].y;
+    sum += k * clamp(c.b / max(c.r, 1e-5), 0.15, 7.0);
+    all += k;
+    model += k * c.b;
+    drawn += k * c.r;
+  }
+  return all > 0.0 ? sqrt(sum / all * clamp(model / max(drawn, 1e-5), 0.15, 7.0)) : 1.0;
+}
+void main() {
+  vec2 uv = gl_FragCoord.xy / ${f(MAP_SIZE)};
+  vec4 raw = texelFetch(uMap, ivec3(gl_FragCoord.xy, uSide), 0);
+  float F = raw.b;
+  if (F < 0.004) { light = vec4(0.0); return; }
+  float whole = asinh(uReach.x / uReach.y);
+  vec2 q = sinh((uv * 2.0 - 1.0) * whole) * uReach.y;
+  vec2 cell = 2.0 / ${f(MAP_SIZE)} * whole * sqrt(q * q + uReach.y * uReach.y);
+  float lod = clamp(log2(uRadius / sqrt(cell.x * cell.y)), 1.0, 6.9), low = floor(lod);
+  float fix = mix(scaleAt(uv, int(low)), scaleAt(uv, int(low) + 1), lod - low);
+  float S = raw.r / F * fix;
+  light = vec4(raw.rg * fix, F * smoothstep(3.0, 11.0, F) * mix(1.0, S, 0.45), 1.0);
 }`;
 
 export const STEPS = 44;

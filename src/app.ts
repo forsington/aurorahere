@@ -646,4 +646,4 @@ async function start() {
   document.addEventListener('visibilitychange', () => { if (!document.hidden && Date.now() - (state.live?.at ?? 0) > 5 * MIN) void refresh(); });
 }
 void start();
-if (import.meta.env.DEV) Object.assign(window, { app: { state, wake, lift, setTime, sight, zoom, turn, get renderer() { return renderer; } } });
+if (import.meta.env.DEV) Object.assign(window, { app: { state, wake, lift, setTime, sight, zoom, turn, get renderer() { return renderer; }, view: () => now2, field: () => fieldAt(inputs(), state.t) } });

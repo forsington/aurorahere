@@ -1,6 +1,6 @@
 import { DEG, EARTH_KM, MAG_AXES, RAD, cross, dot, mix, norm, scale, smooth, vec, type V3 } from '../core/geo.ts';
 import type { View } from './camera.ts';
-import { MAP_SIZE, mapFrag, marchFrag } from './aurora.ts';
+import { MAP_SIZE, evenFrag, mapFrag, marchFrag } from './aurora.ts';
 import { flatFrag, fullVert, groundVert, pointFrag, skyFrag, starVert } from './shaders.ts';
 
 export interface Scene {
@@ -23,6 +23,8 @@ export interface Scene {
 
 export interface Assets { stars: Float32Array; coast: Int16Array; lights: Int16Array; land: ImageBitmap | HTMLImageElement }
 
+/** From the ground, within about this many km the pattern gives back what the model says. */
+const RADIUS = 75;
 interface Box { x: number; y: number; w: number; h: number }
 type Loc = Record<string, WebGLUniformLocation | null>;
 interface Prog { p: WebGLProgram; u: Loc }
@@ -41,8 +43,8 @@ export class Renderer {
   private dpr = 1;
   private map: Prog;
   private march: Prog;
-  private light: WebGLTexture; // the map, one layer for each hemisphere
-  private lightTo: WebGLFramebuffer[] = [];
+  private even: Prog;
+  private maps: { tex: WebGLTexture; to: WebGLFramebuffer[] }[] = []; // raw and evened, one layer for each hemisphere
   private glow: WebGLTexture; // the march, smaller than the screen
   private glowTo: WebGLFramebuffer;
   private glowSize = { w: 0, h: 0 };
@@ -64,6 +66,7 @@ export class Renderer {
     this.line = this.program(groundVert, flatFrag);
     this.dot = this.program(groundVert, pointFrag);
     this.map = this.program(fullVert, mapFrag);
+    this.even = this.program(fullVert, evenFrag);
     this.march = this.program(fullVert, marchFrag);
     // Half floats keep faint and bright light apart. Where they cannot be drawn to, 8 bits must do.
     this.pack = !gl.getExtension('EXT_color_buffer_float') && !gl.getExtension('EXT_color_buffer_half_float');
@@ -86,17 +89,19 @@ export class Renderer {
     gl.bindTexture(gl.TEXTURE_2D, this.land);
     gl.texImage2D(gl.TEXTURE_2D, 0, gl.R8, 1, 1, 0, gl.RED, gl.UNSIGNED_BYTE, new Uint8Array(1));
     this.filter(gl.REPEAT);
-    this.light = gl.createTexture()!;
-    gl.bindTexture(gl.TEXTURE_2D_ARRAY, this.light);
-    gl.texStorage3D(gl.TEXTURE_2D_ARRAY, Math.log2(MAP_SIZE) + 1, this.pack ? gl.RGBA8 : gl.RGBA16F, MAP_SIZE, MAP_SIZE, 2);
-    for (const [k, x] of [[gl.TEXTURE_MIN_FILTER, gl.LINEAR_MIPMAP_LINEAR], [gl.TEXTURE_MAG_FILTER, gl.LINEAR], [gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE], [gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE]]) gl.texParameteri(gl.TEXTURE_2D_ARRAY, k, x);
     const fine = gl.getExtension('EXT_texture_filter_anisotropic');
-    if (fine) gl.texParameterf(gl.TEXTURE_2D_ARRAY, fine.TEXTURE_MAX_ANISOTROPY_EXT, Math.min(16, gl.getParameter(fine.MAX_TEXTURE_MAX_ANISOTROPY_EXT)));
-    for (let i = 0; i < 2; i++) {
-      const to = gl.createFramebuffer()!;
-      gl.bindFramebuffer(gl.FRAMEBUFFER, to);
-      gl.framebufferTextureLayer(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, this.light, 0, i);
-      this.lightTo.push(to);
+    for (let k = 0; k < 2; k++) {
+      const tex = gl.createTexture()!, to: WebGLFramebuffer[] = [], kind = gl.TEXTURE_2D_ARRAY;
+      gl.bindTexture(kind, tex);
+      gl.texStorage3D(kind, Math.log2(MAP_SIZE) + 1, this.pack ? gl.RGBA8 : gl.RGBA16F, MAP_SIZE, MAP_SIZE, 2);
+      for (const [q, x] of [[gl.TEXTURE_MIN_FILTER, gl.LINEAR_MIPMAP_LINEAR], [gl.TEXTURE_MAG_FILTER, gl.LINEAR], [gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE], [gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE]]) gl.texParameteri(kind, q, x);
+      if (fine && k) gl.texParameterf(kind, fine.TEXTURE_MAX_ANISOTROPY_EXT, Math.min(16, gl.getParameter(fine.MAX_TEXTURE_MAX_ANISOTROPY_EXT)));
+      for (let i = 0; i < 2; i++) {
+        to.push(gl.createFramebuffer()!);
+        gl.bindFramebuffer(gl.FRAMEBUFFER, to[i]);
+        gl.framebufferTextureLayer(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, tex, 0, i);
+      }
+      this.maps.push({ tex, to });
     }
     this.glow = gl.createTexture()!;
     this.glowTo = gl.createFramebuffer()!;
@@ -233,7 +238,7 @@ export class Renderer {
       const x = norm(cross([0, 0, 1], c)), y = cross(c, x);
       all.push(...x, ...y, ...c);
     }
-    gl.uniformMatrix3fv(u['uWindow[0]'], false, all);
+    if (u['uWindow[0]']) gl.uniformMatrix3fv(u['uWindow[0]'], false, all);
     gl.uniform2f(u.uReach, reach, fine);
   }
 
@@ -254,15 +259,22 @@ export class Renderer {
       gl.uniform1f(this.map.u.uActive, this.active);
       gl.uniform1f(this.map.u.uStructure, s.structure);
       gl.viewport(0, 0, MAP_SIZE, MAP_SIZE);
-      const south = dot(s.view.up, MAG_AXES.m) < 0;
-      for (const side of [0, 1]) {
-        if (s.ground > 0.42 && (side === 1) !== south) continue;
-        gl.uniform1i(this.map.u.uSide, side);
-        gl.bindFramebuffer(gl.FRAMEBUFFER, this.lightTo[side]);
-        gl.drawArrays(gl.TRIANGLES, 0, 3);
-      }
-      gl.bindTexture(gl.TEXTURE_2D_ARRAY, this.light);
-      gl.generateMipmap(gl.TEXTURE_2D_ARRAY);
+      const south = dot(s.view.up, MAG_AXES.m) < 0, sides = [0, 1].filter((i) => s.ground <= 0.42 || (i === 1) === south);
+      const fill = (prog: Prog, k: number) => {
+        for (const side of sides) {
+          gl.uniform1i(prog.u.uSide, side);
+          gl.bindFramebuffer(gl.FRAMEBUFFER, this.maps[k].to[side]);
+          gl.drawArrays(gl.TRIANGLES, 0, 3);
+        }
+        gl.bindTexture(gl.TEXTURE_2D_ARRAY, this.maps[k].tex);
+        gl.generateMipmap(gl.TEXTURE_2D_ARRAY);
+      };
+      fill(this.map, 0);
+      gl.useProgram(this.even.p);
+      this.window(this.even, s);
+      gl.uniform1i(this.even.u.uMap, 0);
+      gl.uniform1f(this.even.u.uRadius, mix(300, RADIUS, smooth(0.12, 0.42, s.ground)));
+      fill(this.even, 1);
     }
     const w = Math.max(2, Math.round(c.width * this.detail)), h = Math.max(2, Math.round(c.height * this.detail));
     if (w !== this.glowSize.w || h !== this.glowSize.h) {
@@ -278,7 +290,7 @@ export class Renderer {
     gl.viewport(0, 0, w, h);
     this.use(this.march, s, box, w / box.w);
     this.window(this.march, s);
-    gl.bindTexture(gl.TEXTURE_2D_ARRAY, this.light);
+    gl.bindTexture(gl.TEXTURE_2D_ARRAY, this.maps[1].tex);
     gl.uniform1i(this.march.u.uMap, 0);
     gl.uniform1f(this.march.u.uPack, this.pack ? 1 : 0);
     gl.drawArrays(gl.TRIANGLES, 0, 3);
@@ -313,7 +325,7 @@ export class Renderer {
     gl.uniformMatrix3fv(u.uStars, false, turn);
     gl.uniform3fv(u.uMoonNorth, s.moonNorth);
     // A camera is set for the light it meets: shorter exposures in a storm.
-    gl.uniform1f(u.uExposure, mix(0.15, 0.015, this.active));
+    gl.uniform1f(u.uExposure, mix(0.17, 0.021, this.active));
     gl.uniform1f(u.uSpill, s.spill);
     gl.uniform1f(u.uPack, this.pack ? 1 : 0);
     gl.uniform1i(u.uAurora, 0);

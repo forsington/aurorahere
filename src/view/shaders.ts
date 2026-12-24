@@ -63,10 +63,10 @@ vec3 aurora(vec2 kR) {
   float need = max(1.0, 0.3 * uSkyGlow);
   float x = kR.x / need;
   float seen = kR.x * smoothstep(0.05, 1.6, x);
-  float e = 1.0 - exp(-pow(seen * 0.025, 0.80));
+  float e = 1.0 - exp(-pow(seen * 0.034, 0.86));
   vec3 tint = mix(vec3(0.72, 0.86, 0.80), GREEN, smoothstep(3.0, 45.0, kR.x) * 0.66);
-  vec3 eye = tint * e * 0.90 + vec3(0.40, 0.0, 0.26) * smoothstep(0.80, 1.0, e);
-  eye += RED * 0.30 * (1.0 - exp(-max(0.0, kR.y - 3.0) * 0.05));
+  vec3 eye = tint * e * 0.90 + vec3(0.27, 0.0, 0.19) * smoothstep(0.80, 1.0, e);
+  eye += RED * 0.14 * (1.0 - exp(-max(0.0, kR.y - 3.0) * 0.05));
   return mix(photo, eye, uEye * uGround);
 }
 
