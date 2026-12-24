@@ -51,7 +51,9 @@ The rule has two parts. The glow must be as bright as 1 kR, class I on the usual
 
 The 40% has no source of its own. It is the number that makes this model agree with NOAA's line both under the oval and far from it. An arc of 9 kR low in the north, as in Stockholm at Kp 5, could well be seen from a dark place with a free horizon. This page then says "it may show faintly", because NOAA's line says no.
 
-Height and direction in every sentence are those of the brightest part of the model's sky. "Overhead" is said only when the light there is at least a third as bright.
+The headline says "look" only when the chance is fair or good. When it is slim, the headline names what stands in the way (cloud, moonlight or faint light) and the best hours follow in the text.
+
+The sentence gives a height and a direction when the light is a band or a glow in one part of the sky, and they are those of its brightest part. When the light straight up is at least a third as bright as that, the display fills the sky: the page then says overhead and gives no height. An even layer always looks brightest 10 to 15 degrees up, because that is where one looks through most of it.
 
 The Kp from which each place first gets an answer, on a dark night without a Moon (`TABLE=1 node --test tests/calibration.test.ts`):
 

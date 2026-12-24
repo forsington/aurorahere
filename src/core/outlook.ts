@@ -4,7 +4,7 @@ import { lights, moonFrom } from './ephemeris.ts';
 import { LIMITS, cloudAt, kpAt, type CloudStep, type KpStep } from './feeds.ts';
 import type { Field, Grid } from './ovation.ts';
 import { Blend, KpOval, insideOval, nearOval } from './oval.ts';
-import { ELEVATIONS, cameraNeeds, moonglow, skyglow, survey, type Look } from './sky.ts';
+import { ELEVATIONS, cameraNeeds, eyeNeeds, moonglow, skyglow, survey, type Look } from './sky.ts';
 
 export const MIN = 60000, HOUR = 60 * MIN;
 export const STEP = 15 * MIN;
@@ -61,6 +61,8 @@ export function fieldAt(inp: Pick<Inputs, 'live' | 'kp' | 'frames'>, t: number):
 export type Outcome = 'unknown' | 'light' | 'none' | 'inside' | 'camera' | 'faint' | 'low' | 'high' | 'overhead';
 /** From this chance on, "too faint" would claim more than the model knows. */
 export const MAYBE = 0.15;
+/** From this chance on the page says "look". Below it the headline tells what stands in the way. */
+export const FAIR = 0.3;
 export interface Slot {
   t: number;
   sun: number; // altitude, degrees
@@ -87,10 +89,13 @@ const seen = (margin: number) => (margin <= 0 ? 0 : 1 / (1 + margin ** -3.5));
 /** What cloud leaves of the chance. */
 export const through = (cloud: number | null) => 1 - (cloud ?? 0) * 0.97;
 
+/** The display fills the sky: straight up there is at least a third of the brightest light. */
+export const fills = (look: Pick<Look, 'el' | 'top'>) => look.el >= 60 || look.top >= 85;
+
 export function outcomeOf(look: Look, sky: number, sun: number): Outcome {
   if (sun > -6) return 'light';
   if (look.margin < 1) return look.kR >= cameraNeeds(sky) ? 'camera' : 'none';
-  if (look.el >= 60 || look.top >= 85) return 'overhead'; // light overhead with at least a third of the brightest
+  if (fills(look)) return 'overhead';
   return look.el >= 20 || look.top >= 35 ? 'high' : 'low';
 }
 
@@ -177,6 +182,8 @@ export function outlook(inp: Inputs): Night[] {
 
 /** More cloud than this hides the aurora. */
 export const HIDES = 0.75;
+/** And up to this much the sky may be called clear. */
+const THIN = 0.5;
 export const byEye = (s: Pick<Slot, 'outcome'>) => s.outcome === 'low' || s.outcome === 'high' || s.outcome === 'overhead';
 const open = (s: Slot) => (s.cloud ?? 0) <= HIDES;
 const ahead = (night: Night, now: number) => night.slots.filter((x) => x.t >= now - STEP / 2 && x.sun < -6);
@@ -198,12 +205,17 @@ function stretch(s: Slot[], now: number, fits: (x: Slot) => boolean, worth: (x: 
   return { from: Math.max(now, s[i].t), to: Math.max(now, s[j].t), best };
 }
 
+export interface Gap { from: number; to: number; at: number; now: boolean; chance: number; clear: boolean }
 export interface Answer {
   /** What the night offers. With `hidden`, what it would offer without the cloud. */
   outcome: Outcome;
-  hidden: boolean; // cloud covers all of it
+  hidden: boolean; // cloud covers all of it, or leaves only a slim chance
   /** While hidden: the middle of a clear spell in which only a camera could catch it. */
   spell: number | null;
+  /** While hidden: the hours that still give a slim chance. */
+  gap: Gap | null;
+  /** The chance is slim for another reason than cloud. */
+  doubt: 'faint' | 'moon' | null;
   /** Cloud covers the brightest hours, and what is left is much weaker. */
   missed: boolean;
   /** Bright enough, but the sky is too light for it. */
@@ -242,10 +254,10 @@ export function answer(all: Night[], now: number): Answer | null {
   const rest = i === 0 || !left.length ? null : left.some((x) => byEye(x) || x.outcome === 'faint') ? 'cloud' : 'nothing';
   const dark = ahead(all[i], now), known = dark.filter((x) => x.outcome !== 'unknown');
   let better: number | null = null;
-  windows.forEach((_, k) => { if (k > i && chance(k) > 0.3 && chance(k) > 1.6 * chance(i) && (better === null || chance(k) > 1.25 * chance(better))) better = k; });
+  windows.forEach((_, k) => { if (k > i && chance(k) >= FAIR && chance(k) > 1.6 * chance(i) && (better === null || chance(k) > 1.25 * chance(better))) better = k; });
   const mid = (all[i].start + all[i].end) / 2;
   const plain: Answer = {
-    outcome: 'light', hidden: false, spell: null, missed: false, drowned: false, now: false, from: mid, to: mid,
+    outcome: 'light', hidden: false, spell: null, gap: null, doubt: null, missed: false, drowned: false, now: false, from: mid, to: mid,
     az: 0, el: 0, top: 0, chance: 0, cloud: null, moon: false, at: mid, night: i, better,
     betterClear: better !== null && windows[better]!.best.cloud !== null, rest, late: late && i === 0, weak: false,
   };
@@ -265,22 +277,33 @@ export function answer(all: Night[], now: number): Answer | null {
   };
   const seen = windows[i];
   const peak = known.filter(byEye).reduce<Slot | null>((a, x) => (!a || margin(x) > margin(a) ? x : a), null);
-  if (seen) return tell(seen, { missed: !!peak && !open(peak) && margin(peak) > 1.8 * margin(seen.best) });
-  const spell = stretch(known, now, (x) => (x.outcome === 'camera' || x.outcome === 'faint') && (x.cloud ?? 0) <= 0.5, kR, 0.5);
+  const missed = !!seen && !!peak && !open(peak) && margin(peak) > 1.8 * margin(seen.best);
+  // "Look" is for a fair chance or a good one. A slim one is told by what makes it slim.
+  const slim = (x: Slot) => x.chance < FAIR, grey = (x: Slot) => (x.cloud ?? 0) > THIN;
+  const doubt = (x: Slot) => (slim(x) && x.chance * moonless(x) >= FAIR ? 'moon' : 'faint');
+  if (seen && !slim(seen.best)) return tell(seen, { missed });
+  if (seen && !missed && !grey(seen.best)) return tell(seen, { doubt: doubt(seen.best) });
+  const spell = stretch(known, now, (x) => (x.outcome === 'camera' || x.outcome === 'faint') && !grey(x), kR, 0.5);
   if (peak) {
-    // Bright enough at some hour, but always behind cloud.
+    // Bright enough at some hour, but behind cloud then, or too likely to be.
     const w = stretch(known, now, byEye, margin, 0.7)!;
-    return tell(w, { hidden: true, spell: spell && (spell.from + spell.to) / 2, chance: 0 });
+    const gap = seen && { from: seen.from, to: seen.to, at: seen.best.t, now: seen.from <= now + STEP, chance: seen.best.chance, clear: !grey(seen.best) };
+    return tell(w, { hidden: true, gap, spell: gap ? null : spell && (spell.from + spell.to) / 2, chance: 0 });
   }
   // Below the limit of the eye: first where it may show after all, then where a camera may.
   for (const kind of ['faint', 'inside', 'camera'] as const) {
     const clear = stretch(known, now, (x) => x.outcome === kind && open(x), kind === 'faint' ? (x) => x.chance : kR, 0.6);
-    if (clear) return tell(clear);
+    if (clear && !(kind === 'faint' && slim(clear.best) && grey(clear.best))) return tell(clear, { doubt: kind === 'faint' ? doubt(clear.best) : null });
     const behind = stretch(known, now, (x) => x.outcome === kind, kR, 0.6);
     if (behind) return tell(behind, { hidden: true, chance: 0 });
   }
   const top = known.reduce((a, x) => (kR(x) > kR(a) ? x : a));
   // Under the oval, or with its brightest part well above the horizon: it is weak, not far away.
   return { ...plain, outcome: 'none', at: top.t, from: top.t, to: top.t, drowned: kR(top) >= 1, weak: top.near || top.look.el >= 10 };
+}
+/** How many times larger the chance would be without the Moon. */
+function moonless(x: Slot): number {
+  const dark = (x.look.margin * eyeNeeds(x.sky)) / eyeNeeds(x.sky - moonglow(x.moon, phaseOf(x.lit)));
+  return seen(dark) / Math.max(1e-6, seen(x.look.margin));
 }
 const phaseOf = (lit: number) => (Math.acos(clamp(2 * lit - 1, -1, 1)) * 180) / Math.PI;

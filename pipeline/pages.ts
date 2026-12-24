@@ -6,6 +6,7 @@ import { config } from '../src/config.ts';
 import { azEl, frameAt, magneticLat } from '../src/core/geo.ts';
 import { lights } from '../src/core/ephemeris.ts';
 import { KpOval, nearOval } from '../src/core/oval.ts';
+import { fills } from '../src/core/outlook.ts';
 import { SUBSTANTIAL, glow } from '../src/core/sky.ts';
 import { DAY, HOUR, NIGHT, choose, type P, type Seen } from './choose.ts';
 import { FMI } from './record.ts';
@@ -74,10 +75,10 @@ function words(p: P, x: Row, sv: boolean) {
     else if (!first) out.push(`Så långt från polen räcker inte ens Kp 9 för att norrskenet ska synas för ögat från ${n}, enligt den här modellen. En kamera kan fånga ett svagt sken lågt i ${south ? 'söder' : 'norr'}.`);
     else {
       out.push(first.kp <= 1 ? `Från ${n} kan norrskenet vara starkt nog för ögat redan från Kp ${num(first.kp)}, enligt den här modellen.` : `Från ${n} blir norrskenet starkt nog för ögat vid ungefär Kp ${num(first.kp)}, enligt den här modellen.`);
-      if (above !== null && above <= first.kp) out.push(first.el >= 60 ? 'Då står det högt upp på himlen.' : `Då är det starkast omkring ${fives(first.el)} grader upp i ${way(first.az)} och sträcker sig ända upp rakt över dig.`);
+      if (above !== null && above <= first.kp) out.push(first.el >= 60 ? 'Då står det högt upp på himlen.' : 'Då når det ända upp rakt över dig.');
       else out.push(`Då är det starkast omkring ${fives(first.el)} grader upp i ${way(first.az)}.${above !== null ? ` Från ungefär Kp ${num(above)} når det rakt över dig.` : ' Rakt över dig når det inte ens vid Kp 9.'}`);
       if (nights) out.push(`Åren ${range[0]} till ${range[1]} var Kp så högt i minst en timme under ${share(nights.all, true)} mörka nätter. Bästa året var ${nights.high[0]}, med ${share(nights.high[1], false)} sådana nätter av hundra, och det sämsta ${nights.low[0]}, med ${share(nights.low[1], false)}. ${gap}`);
-      if (five && first.kp < 5) out.push(`I en mindre geomagnetisk storm, Kp 5, är det starkast omkring ${fives(five.el)} grader upp i ${way(five.az)}${five.el < 60 && five.top > five.el + 10 ? ` och ${five.top >= 85 ? 'sträcker sig ända upp rakt över dig' : `når upp till ${fives(five.top)} grader`}` : ''}.`);
+      if (five && first.kp < 5 && !fills(five)) out.push(`I en mindre geomagnetisk storm, Kp 5, är det starkast omkring ${fives(five.el)} grader upp i ${way(five.az)}${five.top > five.el + 10 ? ` och når upp till ${fives(five.top)} grader` : ''}.`);
     }
     out.push(`${allDay ? `Vid midvinter är det mörkt nog dygnet runt, och vid vårdagjämningen ungefär ${num(equinox)} timmar per natt.` : `Mörkt nog är det ungefär ${num(winter)} timmar per natt vid midvinter och ${num(equinox)} vid vårdagjämningen.`} ${season ? `Mellan ungefär ${season[0]} och ${season[1]} är himlen för ljus.` : 'Även mitt i sommaren blir det mörkt nog en stund.'}`);
     out.push(`${n} ligger på magnetisk latitud ${num(Number(mag))} grader. För norrsken spelar den större roll än den vanliga latituden.`);
@@ -88,10 +89,10 @@ function words(p: P, x: Row, sv: boolean) {
   else if (!first) out.push(`This far from the pole not even Kp 9 makes the ${which} bright enough for the eye from ${n}, by this model. A camera may catch a faint glow low in the ${south ? 'south' : 'north'}.`);
   else {
     out.push(first.kp <= 1 ? `From ${n} the ${which} can be bright enough for the eye from as low as Kp ${num(first.kp)}, by this model.` : `From ${n} the ${which} become bright enough for the eye at about Kp ${num(first.kp)}, by this model.`);
-    if (above !== null && above <= first.kp) out.push(first.el >= 60 ? 'They then stand high in the sky.' : `They are then brightest about ${fives(first.el)} degrees up in the ${way(first.az)}, reaching overhead.`);
+    if (above !== null && above <= first.kp) out.push(first.el >= 60 ? 'They then stand high in the sky.' : 'They then reach overhead.');
     else out.push(`They are then brightest about ${fives(first.el)} degrees up in the ${way(first.az)}.${above !== null ? ` From about Kp ${num(above)} they reach overhead.` : ' Not even Kp 9 brings them overhead.'}`);
     if (nights) out.push(`From ${range[0]} to ${range[1]} Kp was that high for at least an hour on ${share(nights.all, true)} dark nights. The best year was ${nights.high[0]}, with ${share(nights.high[1], false)} such nights in a hundred, and the worst ${nights.low[0]}, with ${share(nights.low[1], false)}. ${gap}`);
-    if (five && first.kp < 5) out.push(`In a minor geomagnetic storm, Kp 5, they are brightest about ${fives(five.el)} degrees up in the ${way(five.az)}${five.el < 60 && five.top > five.el + 10 ? `, reaching ${five.top >= 85 ? 'overhead' : `${fives(five.top)} degrees`}` : ''}.`);
+    if (five && first.kp < 5 && !fills(five)) out.push(`In a minor geomagnetic storm, Kp 5, they are brightest about ${fives(five.el)} degrees up in the ${way(five.az)}${five.top > five.el + 10 ? `, reaching ${fives(five.top)} degrees` : ''}.`);
   }
   out.push(`${allDay ? `At midwinter it is dark enough all day and night, and at the ${south ? 'autumn' : 'spring'} equinox for about ${num(equinox)} hours a night.` : `It is dark enough for about ${num(winter)} hours a night at midwinter and ${num(equinox)} at the ${south ? 'autumn' : 'spring'} equinox.`} ${season ? `From about ${season[0]} to ${season[1]} the sky stays too light.` : 'Even at midsummer it gets dark enough for a while.'}`);
   out.push(`${n} lies at ${mag} degrees of magnetic latitude, which matters more than the ordinary kind.`);
@@ -152,7 +153,7 @@ const texts = new Set<string>();
 let same = 0;
 for (const [s, p] of chosen) {
   const x = record.places[s];
-  if (!x.inside) { check(p, x.first, x.first && x.above !== null && x.above <= x.first.kp); check(p, x.five, x.five && (x.five.top >= 85 || x.five.el >= 60)); }
+  if (!x.inside) { check(p, x.first, x.first && x.above !== null && x.above <= x.first.kp); check(p, x.five, x.five && fills(x.five)); }
   const swedish = p.cc === 'SE' || VISITED.includes(p.name);
   const slug = { sv: s, en: s === 'goteborg' ? 'gothenburg' : s }, path = { sv: `/sv/platser/${slug.sv}/`, en: `/places/${slug.en}/` };
   for (const lang of swedish ? (['en', 'sv'] as const) : (['en'] as const)) {

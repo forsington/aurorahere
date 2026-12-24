@@ -14,7 +14,7 @@ import { drawMarks } from './ui/overlay.ts';
 import { Strip } from './ui/strip.ts';
 import { find, isCalled, loadPlaces, nearest, type Place } from './ui/search.ts';
 import { infoHtml } from './ui/info.ts';
-import { evening, word, type Clock } from './ui/nights.ts';
+import { evening, quarter, word, type Clock } from './ui/nights.ts';
 import { pick, type Said } from './ui/strings.ts';
 import type { Ask, Reply } from './worker.ts';
 
@@ -60,11 +60,10 @@ const zone = () => state.place?.tz ?? Intl.DateTimeFormat().resolvedOptions().ti
 const fmt = (o: Intl.DateTimeFormatOptions) => {
   try { return new Intl.DateTimeFormat(s.locale, { timeZone: zone(), ...o }); } catch { return new Intl.DateTimeFormat(s.locale, { timeZone: 'UTC', ...o }); }
 };
-const hm = (t: number) => fmt({ hour: '2-digit', minute: '2-digit', hourCycle: 'h23' }).format(Math.round(t / MIN) * MIN);
-const roundTime = (t: number) => hm(Math.round(t / (15 * MIN)) * 15 * MIN);
+const hm = (t: number) => fmt({ hour: '2-digit', minute: '2-digit', hourCycle: 'h23' }).format(quarter(t));
 const longDate = (t: number) => fmt({ day: 'numeric', month: 'long', year: 'numeric' }).format(t);
 const cap = (x: string) => x[0].toUpperCase() + x.slice(1);
-const place: Clock = (t) => ({ hour: Number(hm(t).slice(0, 2)), date: longDate(t) });
+const place: Clock = (t) => ({ hour: Number(fmt({ hour: '2-digit', hourCycle: 'h23' }).format(t).slice(0, 2)), date: longDate(t) });
 const nightWord = (i: number) => (state.nights[i] ? word(state.nights[i], clock(), place) : 'day');
 /** A night by the day of its evening. */
 function dayName(i: number): string {
@@ -123,7 +122,7 @@ function say() {
   if (state.waiting && !state.live && !state.replay) said = { ...s.waiting };
   else if (state.live && !known()) said = { ...down() };
   else if (on && a) {
-    said = s.answer(a, { time: roundTime, night: dayName, word: nightWord, past: !!state.replay });
+    said = s.answer(a, { time: hm, night: dayName, word: nightWord, past: !!state.replay });
     if (a.outcome === 'light' && !state.replay) {
       const d = nextDark(state.place!.lat, state.place!.lon, state.t);
       if (d) said.detail = s.darkFrom(fmt({ day: 'numeric', month: 'long' }).format(d));

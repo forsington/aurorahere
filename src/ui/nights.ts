@@ -1,5 +1,10 @@
 // What a night is called, by the clock of the one who reads.
-import { HOUR, type Night } from '../core/outlook.ts';
+import { HOUR, MIN, type Night } from '../core/outlook.ts';
+
+/** Every time the page shows is a quarter of an hour: the forecast knows no better. */
+export const quarter = (t: number) => Math.round(t / (15 * MIN)) * 15 * MIN;
+/** Less than half an hour is told as one time, not as a range. */
+export const brief = (from: number, to: number) => Math.min(to - from, quarter(to) - quarter(from)) < 30 * MIN;
 
 /** 'tonight', the end of a night after four in the 'morning', or by its 'day'. */
 export type Word = 'tonight' | 'morning' | 'day';
