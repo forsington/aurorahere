@@ -194,6 +194,9 @@ function remember(p: Place) {
   const q = new URLSearchParams(location.search);
   q.set('at', `${p.lat},${p.lon}`);
   q.set('name', p.name);
+  // A page in one language stays in it once the address changes.
+  const lang = document.documentElement.dataset.lang;
+  if (lang && !q.has('lang')) q.set('lang', lang);
   history.replaceState(null, '', `${base}?${q.toString().replace(/%2C/g, ',')}`);
   try { localStorage.setItem('place', JSON.stringify(p)); } catch { /* storage may be closed */ }
 }

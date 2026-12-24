@@ -30,7 +30,8 @@ PREFIX hint: <http://www.bigdata.com/queryHints#>
 PREFIX rdfs: <http://www.w3.org/2000/01/rdf-schema#>
 """
 # One slice of magnitude at a time: the service stops any query after a minute.
-EDGES = [-2, 3, 4, 4.5, 5, 5.3, 5.6, 5.8, 6, 6.2, 6.4, 6.55]
+# The bounds need their decimals, or the service matches nothing.
+EDGES = [-2.0, 3.0, 4.0, 4.5, 5.0, 5.3, 5.6, 5.8, 6.0, 6.2, 6.4, 6.55]
 SLICE = """SELECT ?s ?name ?ra ?dec ?mag ?bmag ?kind WHERE {
   hint:Query hint:optimizer "None" .
   ?m ps:P1215 ?mag . hint:Prior hint:rangeSafe true . FILTER(?mag >= LOW && ?mag < HIGH)
@@ -47,7 +48,7 @@ WRONG_BAND = {"Q66477379", "Q66476621"}  # faint stars with a mislabelled magnit
 
 def ask(low: float, high: float):
     q = urllib.parse.urlencode({"query": PREFIXES + SLICE.replace("LOW", str(low)).replace("HIGH", str(high))})
-    return csv.DictReader(fetch("https://query.wikidata.org/sparql?" + q, f"stars-{low}-{high}.csv", 5, "text/csv").open())
+    return csv.DictReader(fetch("https://query.wikidata.org/sparql?" + q, f"stars-{low}-{high}.csv", 70, "text/csv").open())
 
 
 def main() -> None:

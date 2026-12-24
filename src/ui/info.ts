@@ -1,5 +1,6 @@
 // The one panel of explanation: what is measured, modelled and forecast.
 import { config } from '../config.ts';
+import { base } from '../data.ts';
 import { FITTED_GRIDS } from '../core/oval-fit.ts';
 
 export interface Age { name: string; from: number; to: number; at: number }
@@ -72,7 +73,7 @@ ${rows && !f.replay ? `<div class="age">${rows}</div>` : ''}
 <li>${L('Stars', 'Stjärnor')}: ${a('https://www.wikidata.org/', 'Wikidata')}, CC0</li>
 <li>${L('The storm of 20 January 2026: NOAA’s file, kept by the', 'Stormen den 20 januari 2026: NOAA:s fil, sparad av')} ${a('https://web.archive.org/', 'Internet Archive')}</li>
 </ul>
-<p>${L('This site is not made or endorsed by NOAA or MET Norway. Your place stays in this browser. Its position, rounded to about a kilometre, goes to MET Norway to fetch the cloud forecast.',
+${import.meta.env.PROD ? `<p>${L(`<a href="${base}places/">Aurora by place</a>`, `<a href="${base}sv/platser/">Norrsken ort för ort</a>`)}</p>\n` : ''}<p>${L('This site is not made or endorsed by NOAA or MET Norway. Your place stays in this browser. Its position, rounded to about a kilometre, goes to MET Norway to fetch the cloud forecast.',
     'Sidan är inte gjord eller godkänd av NOAA eller MET Norway. Din plats stannar i webbläsaren. Positionen, avrundad till ungefär en kilometer, skickas till MET Norway för att hämta molnprognosen.')}</p>
 ${config.supportUrl ? `<p>${a(config.supportUrl, L('Support this site', 'Stöd sidan'))}</p>` : ''}`;
 }

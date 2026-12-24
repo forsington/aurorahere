@@ -1,18 +1,37 @@
 // Opens the built site on recorded data at a fixed time, checks what it says and
 // saves pictures to shots/. Needs Edge or Chrome installed.
 //   npm run build && npm run smoke
-import { mkdirSync, readFileSync } from 'node:fs';
+//   npm run smoke -- /aurorahere/     the same, served from under a folder
+import { existsSync, mkdirSync, readFileSync, readdirSync, statSync } from 'node:fs';
+import { createServer } from 'node:http';
+import { extname } from 'node:path';
 import { gunzipSync } from 'node:zlib';
 import { chromium } from 'playwright-core';
-import { preview } from 'vite';
 import { azEl, frameAt } from '../src/core/geo.ts';
 import { parseOvation } from '../src/core/ovation.ts';
 import { glow } from '../src/core/sky.ts';
 import { unproject } from '../src/view/camera.ts';
 
 const fixture = (n) => gunzipSync(readFileSync(new URL(`../fixtures/${n}.gz`, import.meta.url))).toString();
-const server = await preview({ preview: { port: 5313, strictPort: false }, logLevel: 'error' });
-const home = server.resolvedUrls.local[0].replace(/\/$/, '');
+const under = `/${(process.argv[2] ?? '').replace(/^\/|\/$/g, '')}/`.replace('//', '/');
+const dist = new URL('../dist/', import.meta.url), missing = [];
+const TYPES = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.json': 'application/json', '.svg': 'image/svg+xml', '.png': 'image/png', '.jpg': 'image/jpeg', '.woff2': 'font/woff2' };
+
+/** The file in dist/ that a plain static host would answer with, or null for a 404. */
+function lookup(path) {
+  if (!path.startsWith(under)) return null;
+  let file = new URL('./' + decodeURIComponent(path.slice(under.length)), dist);
+  if (!file.href.startsWith(dist.href)) return null;
+  if (file.href.endsWith('/')) file = new URL('index.html', file);
+  return existsSync(file) && statSync(file).isFile() ? file : null;
+}
+const server = createServer((q, r) => {
+  const path = new URL(q.url, 'http://x').pathname, file = lookup(path);
+  if (!file) { if (path !== '/favicon.ico') missing.push(path); r.writeHead(404).end(); return; }
+  r.writeHead(200, { 'content-type': TYPES[extname(file.pathname)] ?? 'application/octet-stream' }).end(readFileSync(file));
+});
+await new Promise((r) => server.listen(0, '127.0.0.1', r));
+const home = `http://127.0.0.1:${server.address().port}${under.replace(/\/$/, '')}`;
 const args = ['--use-angle=metal', '--enable-gpu', '--ignore-gpu-blocklist'];
 const browser = await chromium.launch({ channel: 'msedge', args }).catch(() => chromium.launch({ channel: 'chrome', args }));
 mkdirSync('shots', { recursive: true });
@@ -120,7 +139,37 @@ await visit('globe-pin', { ...storm, path: '/?at=64.15,-21.94', act: (p) => p.cl
 await visit('replay', { ...active, path: '/?at=63.83,20.26&name=Ume%C3%A5&replay=2026-01-20', expect: /^Look/ });
 await visit('sky-high-phone', { ...storm, path: '/?at=63.83,20.26', phone: true });
 await visit('place-page', { ...active, path: '/sv/platser/kiruna/', act: (p) => p.click('#about') });
+// From the list of places to a page, and on to another place: the address stays under the folder.
+await visit('list-to-place', { ...active, path: '/places/', act: async (p) => {
+  await p.click('a[href="tromso/"]');
+  await p.waitForTimeout(4000);
+  check(p.url() === `${home}/places/tromso/`, `list-to-place: ${new URL(p.url()).pathname}`);
+  await p.fill('#place', 'umea');
+  await p.waitForTimeout(800);
+  await p.keyboard.press('Enter');
+  await p.waitForTimeout(1000);
+  check(p.url().startsWith(`${home}/?at=63.83`), `list-to-place: then ${new URL(p.url()).pathname}`);
+  await p.reload();
+  await p.waitForTimeout(5000);
+} });
+
+// Every link and file named in every page, in both languages, leads to a file.
+let pages = 0, links = 0;
+const dead = [];
+for (const f of readdirSync(dist, { recursive: true })) {
+  if (!f.endsWith('index.html')) continue;
+  pages++;
+  const at = `http://x${under}${f.replace(/index\.html$/, '')}`;
+  for (const [, to] of readFileSync(new URL(f, dist), 'utf8').matchAll(/<(?:a|link|script|img)\b[^>]*?\s(?:href|src)="([^"]+)"/g)) {
+    const u = new URL(to, at);
+    if (u.host !== 'x') continue;
+    links++;
+    if (!lookup(u.pathname)) dead.push(`${f}: ${to}`);
+  }
+}
+check(dead.length === 0, `${links} links in ${pages} pages lead to files under ${under} ${dead.slice(0, 3).join(' | ')}`);
+check(missing.length === 0, `nothing asked for was missing ${missing.slice(0, 5).join(' ')}`);
 
 await browser.close();
-await server.close();
+server.close();
 process.exit(bad ? 1 : 0);

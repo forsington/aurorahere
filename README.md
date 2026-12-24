@@ -44,11 +44,26 @@ How far away the aurora can be seen comes out 5.5 to 8.5 degrees of latitude fur
 | --- | --- |
 | `npm test` | type check and unit tests, on recorded NOAA files |
 | `npm run build` | the site in `dist/`, with 422 pages: 364 places in English, 55 of them in Swedish too, two lists and the front page (`find dist -name index.html` lists them) |
-| `npm run smoke` | after a build: opens it on recorded data and takes pictures (needs Edge or Chrome) |
+| `npm run smoke` | after a build: opens it on recorded data, checks every link and takes pictures (needs Edge or Chrome). `npm run smoke -- /aurorahere/` does the same with the site under a folder |
 | `node pipeline/record.mjs 24` | record NOAA's live files for 24 hours |
 | `uv run pipeline/stars.py` | rebuild one dataset. Also `land.py`, `places.py`, `replay.py`. `archive.py` and then `fit_oval.py` rebuild the oval model |
 
-It is a static site: `dist/` can be served from anywhere. `src/config.ts` holds the site address, a support link, links for guided trips by country, and the address of the weather proxy. While a value is empty, nothing is shown for it.
+`src/config.ts` holds the site address, a support link, links for guided trips by country, and the address of the weather proxy. While a value is empty, nothing is shown for it.
+
+## Putting it online
+
+Set `siteUrl` in `src/config.ts` first, folder included, such as `https://example.github.io/aurorahere`. It gives search engines the right address for each page and adds a sitemap. Search engines only look for `robots.txt` at the root of a domain, so in a folder the sitemap has to be handed to them by hand.
+
+Any static host works: build, and serve `dist/`. All links are relative, so it can sit at the root of a domain or in a folder.
+
+For GitHub Pages, after pushing:
+
+1. In the repository's Settings, under Pages, set Source to "GitHub Actions".
+2. Under Actions, choose Pages and press "Run workflow".
+
+Nothing is published until you do that, and a later push does not publish by itself.
+
+The cloud forecast comes from MET Norway, straight from each visitor's browser. [Their terms](https://api.met.no/doc/TermsOfService) accept that from a site with little traffic. A busier one must send all requests through a caching proxy of its own, whose address goes in `weatherUrl`, and stay under 20 requests a second in total. They want credit, which the info panel gives. No proxy is included. Without one the cloud forecast works until MET Norway slows the site down. After that the page says there is no cloud forecast, and the rest works as before.
 
 ## Known flaws
 
@@ -61,7 +76,6 @@ It is a static site: `dist/` can be served from anywhere. `src/config.ts` holds 
 - Magnetic latitude comes from a centred dipole with a correction from the fit. It can be a degree or two off.
 - NOAA's grid stops at 100, so the very strongest storms look flatter than they are.
 - The storm in the replay has one real map. The rest of that night is modelled from the Kp that was measured.
-- MET Norway asks busy sites to use a caching proxy. None is included.
 
 ## Credits
 
