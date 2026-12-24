@@ -131,7 +131,7 @@ The cloud forecast comes from MET Norway, straight from each visitor's browser. 
 ## Known flaws
 
 - The single curtains and rays are drawn to show how aurora usually gathers. How bright it is and above which places comes from NOAA's model, but where each curtain stands is not known. The page says so in the sky. Sudden bursts are not in the data.
-- The height of the light, 100 to 330 km, is a typical profile, not measured that night. The strength of the red light at the top is an assumption.
+- The height of the light, about 90 to 330 km, is a typical profile, not measured that night. The strength of the red light at the top is an assumption.
 - It takes your horizon as flat and your sky as dark. Hills and street lights are not known.
 - Cloud is one number for the whole sky.
 - Near the horizon the lower edges of the curtains still gather into soft level bands in a strong storm.
