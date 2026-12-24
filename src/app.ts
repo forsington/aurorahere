@@ -19,6 +19,9 @@ import type { Ask, Reply } from './worker.ts';
 
 const $ = <T extends HTMLElement>(id: string) => document.getElementById(id) as T;
 const params = new URLSearchParams(location.search);
+// The address changes when a place is chosen; a relative icon link would then point elsewhere.
+const icon = document.querySelector<HTMLLinkElement>('link[rel=icon]');
+if (icon) icon.href = icon.href;
 const s = pick(params.get('lang') ?? document.documentElement.dataset.lang ?? navigator.language);
 document.documentElement.lang = s.code;
 const calm = matchMedia('(prefers-reduced-motion: reduce)').matches;
