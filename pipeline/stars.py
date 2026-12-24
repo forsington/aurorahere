@@ -19,7 +19,7 @@ import numpy as np
 
 from common import OUT, fetch
 
-LIMIT = 6.5
+LIMIT = 5.0
 PREFIXES = """
 PREFIX p: <http://www.wikidata.org/prop/>
 PREFIX ps: <http://www.wikidata.org/prop/statement/>
@@ -31,7 +31,9 @@ PREFIX rdfs: <http://www.w3.org/2000/01/rdf-schema#>
 """
 # One slice of magnitude at a time: the service stops any query after a minute.
 # The bounds need their decimals, or the service matches nothing.
-EDGES = [-2.0, 3.0, 4.0, 4.5, 5.0, 5.3, 5.6, 5.8, 6.0, 6.2, 6.4, 6.55]
+# To go to 6.5, about the faintest the eye can see, raise LIMIT and add
+# 5.3, 5.6, 5.8, 6.0, 6.2, 6.4, 6.55.
+EDGES = [-2.0, 3.0, 4.0, 4.5, 5.0]
 SLICE = """SELECT ?s ?name ?ra ?dec ?mag ?bmag ?kind WHERE {
   hint:Query hint:optimizer "None" .
   ?m ps:P1215 ?mag . hint:Prior hint:rangeSafe true . FILTER(?mag >= LOW && ?mag < HIGH)
@@ -86,7 +88,7 @@ def main() -> None:
     (OUT / "stars.bin").write_bytes(a.tobytes())
     print(f"{len(kept)} stars to magnitude {LIMIT}, {a.nbytes / 1000:.0f} kB")
     print("brightest:", ", ".join(f"{s[4] or s[5]} {s[0]:.2f}" for s in kept[:120]))
-    for lim in (1.5, 2.5, 3.5, 4.5, 5.5, 6.5):
+    for lim in (1.5, 2.5, 3.5, 4.5, 5.0):
         print("to magnitude", lim, sum(s[0] <= lim for s in kept))
 
 

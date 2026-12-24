@@ -71,6 +71,7 @@ The cloud forecast comes from MET Norway, straight from each visitor's browser. 
 - The height of the light, 100 to 330 km, is a typical profile, not measured that night. The strength of the red light at the top is an assumption.
 - It takes your horizon as flat and your sky as dark. Hills and street lights are not known.
 - Cloud is one number for the whole sky.
+- The stars stop at magnitude 5.0, 1,574 of them (`uv run pipeline/stars.py`). A dark sky shows several times as many.
 - The Milky Way is a plain band, and the Moon is drawn at twice its size.
 - The chance assumes that a Kp forecast is off by about one step. That figure is an assumption, and the chance has not been tested against sightings.
 - Magnetic latitude comes from a centred dipole with a correction from the fit. It can be a degree or two off.
