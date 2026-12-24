@@ -3,6 +3,8 @@
 export const config = {
   /** Address the site is served from, for canonical links and the sitemap. */
   siteUrl: '',
+  /** Draw the folds and rays that aurora gathers in. With false, the plain average of the model. */
+  structure: true,
   /** A "buy me a coffee" or sponsor page. */
   supportUrl: '',
   /** One link for guided aurora trips by country code. */

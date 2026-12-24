@@ -63,6 +63,8 @@ export const MAG_POLE = { lat: 80.79, lon: -72.76 };
 const M: V3 = vec(MAG_POLE.lat, MAG_POLE.lon);
 const MX: V3 = norm(cross(cross(M, [0, 0, 1]), M)); // towards the geographic pole
 const MY: V3 = cross(M, MX);
+/** Unit vectors of the dipole: its axis, and two across it. */
+export const MAG_AXES = { m: M, x: MX, y: MY };
 export function magnetic(v: V3): { lat: number; lon: number } {
   return { lat: latOf([0, 0, dot(v, M)]), lon: Math.atan2(dot(v, MY), dot(v, MX)) * DEG };
 }

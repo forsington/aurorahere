@@ -2,7 +2,7 @@ import '@fontsource-variable/schibsted-grotesk';
 import './style.css';
 import { config } from './config.ts';
 import { base, loadAssets, loadLive, loadReplay, loadReplays, metNorway, type Live, type Replay, type ReplayInfo } from './data.ts';
-import { azEl, clamp, frameAt, norm, add, scale } from './core/geo.ts';
+import { azEl, clamp, frameAt, norm, add, scale, type V3 } from './core/geo.ts';
 import { lights, moonFrom, starMatrix } from './core/ephemeris.ts';
 import { cloudAt, type CloudStep } from './core/feeds.ts';
 import { Grid, type Field } from './core/ovation.ts';
@@ -42,6 +42,7 @@ const state = {
   eye: 1,
   pose: { lat: 66, lon: 10, far: 2.6, az: 0, pitch: 0, reach: 60 } as Pose,
   touched: false,
+  structure: config.structure,
 };
 /** Is there anything to work from? */
 const known = () => !!state.replay || !!state.live?.grid || !!state.live?.kp.length;
@@ -317,6 +318,17 @@ let spin: { x: number; y: number } | null = null; // inertia after a drag
 let last = 0;
 let drift = calm ? 0 : 1;
 
+let age = 40; // seconds of movement
+let late = 0, frames = 0;
+/** Draw the aurora more coarsely on machines that cannot keep up. */
+function pace(dt: number) {
+  frames++;
+  if (dt > 21) late++;
+  if (frames < 45) return;
+  if (late > 14 && renderer!.detail > 0.2) renderer!.detail *= 0.75;
+  frames = late = 0;
+}
+
 function tick(time: number) {
   awake = false;
   if (!renderer) return;
@@ -340,6 +352,9 @@ function tick(time: number) {
   // Until someone takes hold, the globe turns slowly, as if seen from an orbit.
   if (!state.touched && !state.place && drift) { state.pose.lon -= dt * 0.0016; more = true; }
   if (Math.abs(shownEye - state.eye) > 0.002) { shownEye += (state.eye - shownEye) * (1 - Math.exp(-dt / 110)); more = true; } else shownEye = state.eye;
+  // The sheets move slowly for as long as there is any light to move.
+  if (!calm && known() && state.structure && renderer.power > 1) { age += dt / 1000; more = true; }
+  if (state.sky && !flight) pace(dt);
   paint(time);
   if (more) wake(); else last = 0;
 }
@@ -369,17 +384,19 @@ function paint(time = 0) {
     cloud = state.replay ? 0 : cloudAt(state.clouds, state.t) ?? 0;
   }
   const glowMoon = moonglow(moonAlt, l.phase), glowSky = skyglow(sunAlt, moonAlt, l.phase);
-  const ground = state.u;
+  const ground = state.u, slot = nearestSlot();
   const stars = starMatrix(state.t);
   r.draw({
     view: v, ground, sun: l.sun, moon: moonDir,
     sunFromMoon: norm(add(scale(l.sun, 149597870), l.moon, -l.moonKm)),
     stars, sunAlt, moonGlow: glowMoon, skyGlow: glowSky, cloud, eye: shownEye,
+    moonNorth: stars.map((row) => row[1] * -0.39778 + row[2] * 0.91748) as V3,
+    spill: slot ? slot.look.kR * (1 - cloud * 0.5) : 0,
+    time: age, structure: state.structure ? 1 : 0,
   });
   const g = marks.getContext('2d')!;
   const dpr = marks.width / w;
   g.setTransform(dpr, 0, 0, dpr, 0, 0);
-  const slot = nearestSlot();
   if (home && time - measured > 200) { measured = time; words = $('detail').getBoundingClientRect(); }
   drawMarks(g, {
     view: v, ground, w, h, home, stars, limit: state.limit, s, floor: h - strip,
@@ -629,4 +646,4 @@ async function start() {
   document.addEventListener('visibilitychange', () => { if (!document.hidden && Date.now() - (state.live?.at ?? 0) > 5 * MIN) void refresh(); });
 }
 void start();
-if (import.meta.env.DEV) Object.assign(window, { app: { state, wake, lift, setTime, sight, zoom, turn } });
+if (import.meta.env.DEV) Object.assign(window, { app: { state, wake, lift, setTime, sight, zoom, turn, get renderer() { return renderer; } } });

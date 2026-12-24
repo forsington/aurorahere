@@ -1,6 +1,7 @@
 """Shared helpers: cached downloads, and the magnetic dipole."""
 import math
 import time
+import urllib.error
 import urllib.request
 from pathlib import Path
 
@@ -28,6 +29,12 @@ def fetch(url: str, name: str, pause: float = 0.0) -> Path:
             path.write_bytes(body)
             time.sleep(pause)
             return path
+        except urllib.error.HTTPError as e:
+            if attempt == 3 or e.code != 429:
+                raise
+            wait = min(900, int(e.headers.get("Retry-After") or 60)) + 5
+            print("asked to wait", wait, "s for", name)
+            time.sleep(wait)
         except Exception as e:  # noqa: BLE001
             if attempt == 3:
                 raise
