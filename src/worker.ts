@@ -1,0 +1,66 @@
+import { Grid } from './core/ovation.ts';
+import { answer, fieldAt, outlook, type Answer, type Inputs, type Night } from './core/outlook.ts';
+import { viewLimit } from './core/sky.ts';
+import type { CloudStep, KpStep } from './core/feeds.ts';
+
+export interface Ask {
+  id: number;
+  kind: 'outlook' | 'limit';
+  live: { cells: Uint8Array; validAt: number; madeFrom: number } | null;
+  kp: KpStep[];
+  frames: { cells: Uint8Array; validAt: number; madeFrom: number }[];
+  lat: number;
+  lon: number;
+  now: number; // for 'limit', the moment shown
+  clouds: CloudStep[];
+}
+export type Reply =
+  | { id: number; kind: 'outlook'; nights: Night[]; answer: Answer | null }
+  | { id: number; kind: 'limit'; runs: [number, number][][] };
+
+self.onmessage = (e: MessageEvent<Ask>) => {
+  const a = e.data;
+  const grid = (g: { cells: Uint8Array; validAt: number; madeFrom: number }) => new Grid(g.cells, g.validAt, g.madeFrom);
+  const live = a.live && grid(a.live);
+  const inp: Inputs = { lat: a.lat, lon: a.lon, now: a.now, live, kp: a.kp, clouds: a.clouds, frames: a.frames.map(grid) };
+  let reply: Reply;
+  if (a.kind === 'outlook') {
+    const nights = outlook(inp);
+    reply = { id: a.id, kind: 'outlook', nights, answer: answer(nights, a.now) };
+  } else {
+    const field = fieldAt(inp, a.now), runs: [number, number][][] = [];
+    for (const north of [true, false]) {
+      const raw: (number | null)[] = [];
+      for (let lon = 0; lon < 360; lon += 4) raw.push(viewLimit(field, lon, north));
+      // One pass of smoothing hides the half-degree steps of the search.
+      const n = raw.length;
+      const even = raw.map((v, i) => {
+        const p = raw[(i + n - 1) % n], q = raw[(i + 1) % n];
+        return v === null || p === null || q === null ? v : (p + 2 * v + q) / 4;
+      });
+      let run: [number, number][] = [];
+      for (let i = 0; i <= n; i++) {
+        const v = even[i % n], prev = even[(i + n - 1) % n];
+        if (v === null || (run.length && prev !== null && Math.abs(prev - v) > 7)) { if (run.length > 1) runs.push(run); run = []; }
+        if (v !== null) run.push([v, i * 4]);
+      }
+      if (run.length > 1) runs.push(run);
+    }
+    reply = { id: a.id, kind: 'limit', runs: runs.map(curve) };
+  }
+  self.postMessage(reply);
+};
+
+/** Catmull-Rom between the points, so the line on the globe has no corners. */
+function curve(p: [number, number][]): [number, number][] {
+  const out: [number, number][] = [];
+  for (let i = 0; i < p.length - 1; i++) {
+    const a = p[Math.max(0, i - 1)], b = p[i], c = p[i + 1], d = p[Math.min(p.length - 1, i + 2)];
+    for (let k = 0; k < 4; k++) {
+      const t = k / 4, f = (j: 0 | 1) => 0.5 * (2 * b[j] + (c[j] - a[j]) * t + (2 * a[j] - 5 * b[j] + 4 * c[j] - d[j]) * t * t + (3 * b[j] - a[j] - 3 * c[j] + d[j]) * t ** 3);
+      out.push([f(0), f(1)]);
+    }
+  }
+  out.push(p[p.length - 1]);
+  return out;
+}

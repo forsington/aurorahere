@@ -1,0 +1,41 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Aurora Here: where to look tonight, and how high</title>
+<meta name="description" content="What tonight's aurora will look like from where you stand: which direction, how high, how likely, and whether cloud, moonlight or twilight will hide it.">
+<meta name="theme-color" content="#07090d">
+<link rel="icon" href="./icon.svg" type="image/svg+xml">
+<!--head-->
+</head>
+<body>
+<canvas id="scene"></canvas>
+<canvas id="marks"></canvas>
+<main>
+  <div id="say">
+    <form id="search" role="search" autocomplete="off">
+      <input id="place" type="text" role="combobox" aria-expanded="false" aria-controls="found" aria-autocomplete="list" spellcheck="false" autocapitalize="words" enterkeyhint="search">
+      <button id="locate" type="button"><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M17 3 3 8.6l6.2 2.2L11.4 17z"/></svg></button>
+      <ul id="found" role="listbox" hidden></ul>
+    </form>
+    <h1 id="headline" aria-live="polite"></h1>
+    <p id="detail"></p>
+    <a id="tour" hidden rel="sponsored noopener" target="_blank"></a>
+  </div>
+  <div id="tools">
+    <div id="sight" role="radiogroup">
+      <button type="button" role="radio" id="eye"></button><button type="button" role="radio" id="camera"></button>
+    </div>
+    <button type="button" id="flip" class="icon"></button>
+    <button type="button" id="past" class="icon" aria-haspopup="menu" aria-expanded="false"><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M3.6 10a6.4 6.4 0 1 0 2-4.6M3.4 3.2v3.2h3.2M10 6.4V10l2.6 1.7"/></svg></button>
+    <button type="button" id="about" class="icon"><svg viewBox="0 0 20 20" aria-hidden="true"><circle cx="10" cy="10" r="7"/><path d="M10 9.2v4.2M10 6.5v.2"/></svg></button>
+    <div id="nights" role="menu" hidden></div>
+  </div>
+  <p id="stamp"></p>
+  <canvas id="strip" tabindex="0" role="slider"></canvas>
+</main>
+<dialog id="info"><button type="button" id="shut" class="icon"><svg viewBox="0 0 20 20" aria-hidden="true"><path d="m5 5 10 10M15 5 5 15"/></svg></button><div id="facts"><!--facts--></div><div id="infotext"></div></dialog>
+<script type="module" src="/src/app.ts"></script>
+</body>
+</html>
