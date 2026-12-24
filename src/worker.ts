@@ -1,5 +1,6 @@
 import { Grid } from './core/ovation.ts';
 import { HOUR, answer, fieldAt, outlook, type Answer, type Inputs, type Night } from './core/outlook.ts';
+import { lights } from './core/ephemeris.ts';
 import { viewLimit } from './core/sky.ts';
 import type { CloudStep, KpStep } from './core/feeds.ts';
 
@@ -29,10 +30,10 @@ self.onmessage = (e: MessageEvent<Ask>) => {
     const nights = outlook(inp);
     reply = { id: a.id, kind: 'outlook', nights, answer: answer(nights, (a.past || a.frames.length) && nights.length ? nights[0].start - HOUR : a.now) };
   } else {
-    const field = fieldAt(inp, a.now), runs: [number, number][][] = [];
+    const field = fieldAt(inp, a.now), sun = lights(a.now).sun, runs: [number, number][][] = [];
     for (const north of [true, false]) {
       const raw: (number | null)[] = [];
-      for (let lon = 0; lon < 360; lon += 4) raw.push(viewLimit(field, lon, north));
+      for (let lon = 0; lon < 360; lon += 4) raw.push(viewLimit(field, lon, north, sun));
       // One pass of smoothing hides the half-degree steps of the search.
       const n = raw.length;
       const even = raw.map((v, i) => {
@@ -40,14 +41,18 @@ self.onmessage = (e: MessageEvent<Ask>) => {
         return v === null || p === null || q === null ? v : (p + 2 * v + q) / 4;
       });
       let run: [number, number][] = [];
+      const first = runs.length;
       for (let i = 0; i <= n; i++) {
         const v = even[i % n], prev = even[(i + n - 1) % n];
         if (v === null || (run.length && prev !== null && Math.abs(prev - v) > 7)) { if (run.length > 1) runs.push(run); run = []; }
         if (v !== null) run.push([v, i * 4]);
       }
       if (run.length > 1) runs.push(run);
+      // The line may cross longitude 0, where the search began: join its two ends.
+      const a = runs[first], b = runs[runs.length - 1];
+      if (runs.length - first > 1 && a[0][1] === 0 && b[b.length - 1][1] === 360) { b.push(...a.slice(1).map(([lat, lon]): [number, number] => [lat, lon + 360])); runs.splice(first, 1); }
     }
-    reply = { id: a.id, kind: 'limit', runs: runs.map(curve) };
+    reply = { id: a.id, kind: 'limit', runs: runs.filter((r) => r.length > 4).map(curve) };
   }
   self.postMessage(reply);
 };

@@ -2,18 +2,21 @@
 // saves pictures to shots/. Needs Edge or Chrome installed.
 //   npm run build && npm run smoke
 //   npm run smoke -- /aurorahere/     the same, served from under a folder
+//   npm run smoke -- firefox          or webkit, where Playwright has them
+//   npm run smoke -- only=average     only the visits whose names begin so
 import { existsSync, mkdirSync, readFileSync, readdirSync, statSync } from 'node:fs';
 import { createServer } from 'node:http';
 import { extname } from 'node:path';
 import { gunzipSync } from 'node:zlib';
-import { chromium } from 'playwright-core';
+import * as engines from 'playwright-core';
 import { azEl, frameAt } from '../src/core/geo.ts';
 import { parseOvation } from '../src/core/ovation.ts';
 import { glow } from '../src/core/sky.ts';
 import { unproject } from '../src/view/camera.ts';
 
 const fixture = (n) => gunzipSync(readFileSync(new URL(`../fixtures/${n}.gz`, import.meta.url))).toString();
-const under = `/${(process.argv[2] ?? '').replace(/^\/|\/$/g, '')}/`.replace('//', '/');
+const words = process.argv.slice(2), engine = words.find((w) => w === 'firefox' || w === 'webkit') ?? 'chromium';
+const under = `/${(words.find((w) => w.startsWith('/')) ?? '').replace(/^\/|\/$/g, '')}/`.replace('//', '/');
 const dist = new URL('../dist/', import.meta.url), missing = [];
 const TYPES = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.json': 'application/json', '.svg': 'image/svg+xml', '.png': 'image/png', '.jpg': 'image/jpeg', '.woff2': 'font/woff2' };
 
@@ -33,28 +36,35 @@ const server = createServer((q, r) => {
 await new Promise((r) => server.listen(0, '127.0.0.1', r));
 const home = `http://127.0.0.1:${server.address().port}${under.replace(/\/$/, '')}`;
 const args = ['--use-angle=metal', '--enable-gpu', '--ignore-gpu-blocklist'];
-const browser = await chromium.launch({ channel: 'msedge', args }).catch(() => chromium.launch({ channel: 'chrome', args }));
+const { chromium } = engines;
+const browser = engine !== 'chromium' ? await engines[engine].launch() : await chromium.launch({ channel: 'msedge', args }).catch(() => chromium.launch({ channel: 'chrome', args }));
+const phoneKind = engine === 'firefox' ? {} : { isMobile: true }; // Firefox has no such mode
 mkdirSync('shots', { recursive: true });
 let bad = 0;
 const check = (ok, what) => { console.log(ok ? 'ok  ' : 'FAIL', what); if (!ok) bad++; };
 
+const only = words.find((w) => w.startsWith('only='))?.slice(5);
 /** One visit with NOAA and MET Norway answered from fixtures. */
-async function visit(name, { path = '/', grid, kp, time, phone = false, act, expect, then, cloud = 'met-umea.json' }) {
-  const context = await browser.newContext(phone ? { viewport: { width: 390, height: 844 }, deviceScaleFactor: 2, isMobile: true, hasTouch: true } : { viewport: { width: 1440, height: 900 } });
-  const page = await context.newPage(), errors = [];
+async function visit(name, { path = '/', grid, kp, time, phone = false, width, act, expect, then, before, noaa = 'up', cloud = 'met-umea.json' }) {
+  if (only && !name.startsWith(only)) return;
+  const context = await browser.newContext(phone ? { viewport: { width: width ?? 390, height: 844 }, deviceScaleFactor: 2, hasTouch: true, ...phoneKind } : { viewport: { width: 1440, height: 900 } });
+  const page = Object.assign(await context.newPage(), { noaa, cloud, asked: 0 }), errors = [];
   page.on('pageerror', (e) => errors.push(e.message));
   page.on('console', (m) => { if (m.type() === 'error') errors.push(m.text()); });
   await page.clock.setFixedTime(new Date(time));
   const send = (r, body) => r.fulfill({ status: 200, contentType: 'application/json', headers: { 'access-control-allow-origin': '*' }, body });
-  await page.route('https://services.swpc.noaa.gov/**', (r) => {
+  await page.route('https://services.swpc.noaa.gov/**', async (r) => {
+    if (page.noaa === 'down') return r.abort();
+    if (page.noaa === 'slow') await new Promise((ok) => setTimeout(ok, 5000));
     const u = r.request().url();
     if (u.includes('ovation')) return send(r, grid);
     if (u.includes('forecast')) return send(r, kp);
     if (u.includes('speed')) return send(r, '[{"proton_speed":565,"time_tag":""}]');
     return send(r, '[{"bt":12,"bz_gsm":-4,"time_tag":""}]');
   });
-  await page.route('https://api.met.no/**', (r) => (cloud ? send(r, fixture(cloud)) : r.fulfill({ status: 503, headers: { 'access-control-allow-origin': '*' } })));
+  await page.route('https://api.met.no/**', (r) => (page.asked++, page.cloud ? send(r, fixture(page.cloud)) : r.fulfill({ status: 503, headers: { 'access-control-allow-origin': '*' } })));
   await page.goto(home + path);
+  if (before) await before(page);
   await page.waitForTimeout(6500);
   if (act) { await act(page); await page.waitForTimeout(3400); }
   const shot = await page.screenshot({ path: `shots/smoke-${name}.png` });
@@ -68,7 +78,7 @@ async function visit(name, { path = '/', grid, kp, time, phone = false, act, exp
     g.drawImage(img, img.width * 0.2, img.height * 0.35, img.width * 0.6, img.height * 0.3, 0, 0, w, h);
     return new Set(g.getImageData(0, 0, w, h).data).size;
   }, shot.toString('base64'));
-  const quiet = errors.filter((e) => !(cloud === null && e.includes('503')));
+  const quiet = errors.filter((e) => !((cloud === null || page.cloud === null) && e.includes('503')) && !(noaa === 'down' && /ERR_FAILED|NetworkError|due to access control|Failed to load|status of 0|CORS/.test(e)));
   check(quiet.length === 0 && lit > 8, `${name}: draws without errors (${lit} tones) ${quiet.join(' | ')}`);
   if (expect) check(expect.test(said), `${name}: "${said}"`);
   if (then) await then(page);
@@ -126,9 +136,9 @@ const storm = { grid: fixture('noaa/ovation-storm.json'), kp: steady('2026-01-20
 
 await visit('globe-active', active);
 await visit('globe-storm-phone', { ...storm, phone: true });
-await visit('sky-quiet-london', { ...quiet, path: '/?at=51.51,-0.13&name=London', expect: /^Not from here tonight/ });
+await visit('sky-quiet-london', { ...quiet, path: '/?at=51.51,-0.13&name=London', expect: /^(Not from here|Too faint for the eye) tonight/ });
 await visit('sky-active-umea', { ...active, path: '/?at=63.83,20.26', expect: /^Cloud will probably hide it/ });
-await visit('sky-storm-stockholm', { ...storm, path: '/?at=59.33,18.07&name=Stockholm', expect: /^Look (north|up) .*No cloud forecast/ });
+await visit('sky-storm-stockholm', { ...storm, path: '/?at=59.33,18.07&name=Stockholm', expect: /^Look (north|up) .*chance of seeing it, if the sky stays clear.*No cloud forecast/ });
 await visit('average-umea', { ...storm, path: '/?at=63.83,20.26&probe', then: average('average-umea', 63.83, 20.26, storm.grid) });
 await visit('average-edinburgh', { ...storm, path: '/?at=55.95,-3.19&probe', then: average('average-edinburgh', 55.95, -3.19, storm.grid) });
 await visit('average-tromso', { ...active, path: '/?at=69.65,18.96&probe', then: average('average-tromso', 69.65, 18.96, active.grid) });
@@ -136,7 +146,7 @@ await visit('bad-link', { ...active, path: '/?replay=1&at=x,&lang=q' });
 await visit('sky-storm-phone', { ...storm, path: '/?at=59.33,18.07&name=Stockholm&lang=sv', phone: true, expect: /^Titta/ });
 await visit('camera', { ...storm, path: '/?at=55.95,-3.19&name=Edinburgh', act: (p) => p.click('#camera') });
 await visit('globe-pin', { ...storm, path: '/?at=64.15,-21.94', act: (p) => p.click('#flip') });
-await visit('replay', { ...active, path: '/?at=63.83,20.26&name=Ume%C3%A5&replay=2026-01-20', expect: /^Look/ });
+await visit('replay', { ...active, path: '/?at=63.83,20.26&name=Ume%C3%A5&replay=2026-01-20', expect: /^It reached overhead, 16:30 to .*Cloud is left out here/ });
 await visit('sky-high-phone', { ...storm, path: '/?at=63.83,20.26', phone: true });
 await visit('place-page', { ...active, path: '/sv/platser/kiruna/', act: (p) => p.click('#about') });
 // From the list of places to a page, and on to another place: the address stays under the folder.
@@ -152,6 +162,79 @@ await visit('list-to-place', { ...active, path: '/places/', act: async (p) => {
   await p.reload();
   await p.waitForTimeout(5000);
 } });
+
+
+// Data that is old or missing must never pass for tonight's.
+const at = (time) => ({ ...active, time });
+await visit('noaa-down-globe', { ...active, noaa: 'down', expect: /^NOAA is not answering/ });
+await visit('noaa-down-place', { ...active, noaa: 'down', path: '/?at=69.65,18.96', expect: /^NOAA is not answering/ });
+await visit('map-6-hours-old', { ...at('2026-12-24T11:30:00Z'), path: '/?at=69.65,18.96&name=Troms%C3%B8', expect: /NOAA’s newest map is from 24 December 2026, 06:\d\d, so this is drawn from the Kp forecast/ });
+await visit('map-6-hours-old-globe', { ...at('2026-12-24T11:30:00Z'), then: async (p) => {
+  const stamp = await p.textContent('#stamp');
+  check(/^From NOAA’s Kp forecast for 24 December 2026, /.test(stamp), `map-6-hours-old-globe: "${stamp}"`);
+} });
+await visit('all-a-month-old', { ...at('2027-01-25T20:00:00Z'), path: '/?at=69.65,18.96', expect: /^NOAA’s data is out of date.*from 24 December 2026/, then: async (p) => {
+  check(!(await p.evaluate(() => document.body.classList.contains('nights'))), 'all-a-month-old: no strip is drawn');
+  await p.click('#about');
+  const text = await p.textContent('#infotext');
+  check(!/-\d/.test(text) && /ended \d+ \w+ 202\d/.test(text), `all-a-month-old: the panel gives dates, not negative ages: "${text.replace(/\s+/g, ' ').slice(40, 330)}"`);
+} });
+await visit('all-a-month-old-globe', { ...at('2027-01-25T20:00:00Z'), expect: /^NOAA’s data is out of date/, then: async (p) => check((await p.textContent('#stamp')) === '', 'all-a-month-old-globe: no moment is claimed') });
+
+// A tab left open for a day asks for cloud again and moves on to the present.
+await visit('left-open', { ...active, path: '/?at=69.65,18.96&probe', act: async (p) => {
+  const before = p.asked;
+  await p.evaluate(() => { app.setTime(app.state.t + 3 * 3600000); });
+  await p.clock.setFixedTime(new Date('2026-12-25T05:30:00Z'));
+  await p.evaluate(() => sessionStorage.clear());
+  await p.evaluate(() => app.refresh());
+  await p.waitForTimeout(800);
+  const late = await p.evaluate(() => Date.now() - app.state.t);
+  check(p.asked > before, `left-open: cloud asked for ${p.asked - before} more time`);
+  check(Math.abs(late) < 60000, 'left-open: a day later the shown time is now');
+} });
+await visit('cloud-comes-back', { ...active, cloud: null, path: '/?at=69.65,18.96&probe', act: async (p) => {
+  check(/if the sky stays clear|No cloud forecast/.test(await p.textContent('#detail')), 'cloud-comes-back: says so while there is none');
+  p.cloud = 'met-umea.json';
+  await p.evaluate(() => app.refresh());
+}, then: async (p) => check(!/No cloud forecast/.test(await p.textContent('#detail')), 'cloud-comes-back: and uses it once there is') });
+
+// The place shows at once, and a choice made while NOAA is slow stands.
+await visit('slow-noaa', { ...active, noaa: 'slow', path: '/?at=59.33,18.07&name=Stockholm', before: async (p) => {
+  await p.waitForFunction(() => document.querySelector('#place').value === 'Stockholm', null, { timeout: 3000 });
+  await p.fill('#place', 'kiruna');
+  await p.waitForSelector('#found li[role=option]');
+  await p.keyboard.press('Enter');
+}, then: async (p) => check((await p.inputValue('#place')) === 'Kiruna', `slow-noaa: the later choice stands: ${await p.inputValue('#place')}`) });
+await visit('back', { ...active, path: '/?at=59.33,18.07&name=Stockholm', act: async (p) => {
+  await p.fill('#place', 'kiruna');
+  await p.waitForSelector('#found li[role=option]');
+  await p.keyboard.press('Enter');
+  await p.waitForTimeout(600);
+  await p.goBack();
+}, then: async (p) => check((await p.inputValue('#place')) === 'Stockholm', 'back: the back button returns to the place before') });
+await visit('made-up-name', { ...active, path: '/?at=0,0&name=Troms%C3%B8', then: async (p) => check(!/Troms/.test(await p.inputValue('#place')), `made-up-name: a link cannot move Tromsø: "${await p.inputValue('#place')}"`) });
+await visit('no-such-place', { ...active, act: async (p) => { await p.fill('#place', 'qqqxyz'); }, then: async (p) => check((await p.textContent('#found')) === 'No place found by that name.', 'no-such-place: says so') });
+
+// Nothing is drawn while nothing in view moves.
+const idle = (name, options, still = true) => visit(name, { ...active, ...options, then: async (p) => {
+  await p.waitForTimeout(1500);
+  const n = await p.evaluate(async () => {
+    const r = app.renderer, draw = r.draw;
+    let count = 0;
+    r.draw = function (s) { count++; return draw.call(this, s); };
+    await new Promise((ok) => setTimeout(ok, 2000));
+    delete r.draw;
+    return count;
+  });
+  check(still ? n === 0 : n > 20, `${name}: ${n} frames in two seconds`);
+} });
+await idle('idle-equator', { path: '/?at=0,20&probe' });
+await idle('idle-june-day', { ...at('2026-06-21T11:00:00Z'), grid: active.grid.replace(/2026-12-24T05:/g, '2026-06-21T11:'), kp: steady('2026-06-21T09:00:00Z', 4), path: '/?at=63.83,20.26&probe' });
+await idle('idle-info-open', { path: '/?at=69.65,18.96&probe', act: (p) => p.click('#about') });
+await idle('moving-tromso', { path: '/?at=69.65,18.96&probe' }, false);
+
+await visit('small-phone', { ...storm, phone: true, width: 320, path: '/?at=55.95,-3.19&name=Edinburgh&lang=sv', expect: /^(Titta|För svagt)/ });
 
 // Every link and file named in every page, in both languages, leads to a file.
 let pages = 0, links = 0;

@@ -4,7 +4,7 @@ import { lights, moonFrom } from './ephemeris.ts';
 import { cloudAt, kpAt, type CloudStep, type KpStep } from './feeds.ts';
 import type { Field, Grid } from './ovation.ts';
 import { Blend, KpOval } from './oval.ts';
-import { ELEVATIONS, cameraNeeds, glow, moonglow, skyglow, survey, type Look } from './sky.ts';
+import { ELEVATIONS, cameraNeeds, eyeNeeds, moonglow, skyglow, survey, type Look } from './sky.ts';
 
 export const MIN = 60000, HOUR = 60 * MIN;
 export const STEP = 15 * MIN;
@@ -36,15 +36,22 @@ function recorded(frames: Grid[], t: number): Field {
   return new Blend(a, b, (t - a.validAt) / (b.validAt - a.validAt));
 }
 
-export function fieldAt(inp: Pick<Inputs, 'live' | 'kp' | 'frames'>, t: number, kpShift = 0): Field {
+/** No map and no forecast for that time: draw nothing. */
+const NOTHING: Field = { at: () => 0 };
+/** Is there a map or a forecast for this moment? */
+export const covers = (inp: Pick<Inputs, 'live' | 'kp' | 'frames'>, t: number) =>
+  !!inp.frames?.length || (!!inp.live && liveShare(t, inp.live.validAt) > 0) || !kpAt(inp.kp, t).beyond;
+
+export function fieldAt(inp: Pick<Inputs, 'live' | 'kp' | 'frames'>, t: number): Field {
   if (inp.frames?.length) return recorded(inp.frames, t);
-  const share = inp.live ? liveShare(t, inp.live.validAt) : 0;
-  if (inp.live && share >= 1) return inp.live;
-  const oval = new KpOval(kpAt(inp.kp, t).kp + kpShift, lights(t).sun);
+  const share = inp.live ? liveShare(t, inp.live.validAt) : 0, { kp, beyond } = kpAt(inp.kp, t);
+  if (inp.live && (share >= 1 || (beyond && share > 0))) return inp.live;
+  if (beyond) return NOTHING;
+  const oval = new KpOval(kp, lights(t).sun);
   return inp.live && share > 0 ? new Blend(oval, inp.live, share) : oval;
 }
 
-export type Outcome = 'light' | 'none' | 'camera' | 'low' | 'high' | 'overhead';
+export type Outcome = 'unknown' | 'light' | 'none' | 'camera' | 'low' | 'high' | 'overhead';
 export interface Slot {
   t: number;
   sun: number; // altitude, degrees
@@ -52,40 +59,43 @@ export interface Slot {
   lit: number;
   cloud: number | null;
   kp: number;
-  beyond: boolean; // past the end of NOAA's Kp forecast
   live: number; // share of the live grid in this slot
   look: Look;
   sky: number; // background, kR
   column: Float32Array; // brightness at each of ELEVATIONS, kR
   outcome: Outcome; // under a clear sky
-  chance: number; // of seeing it by eye, cloud included
+  chance: number; // the model's own estimate of seeing it by eye, cloud included. Never shown as a number
 }
 export interface Night { start: number; end: number; slots: Slot[] }
 export interface Window { from: number; to: number; best: Slot }
 
 /** Kp forecasts miss by about one step either way. */
 const SPREAD: [number, number][] = [[-1.5, 0.12], [-0.75, 0.24], [0, 0.28], [0.75, 0.24], [1.5, 0.12]];
-/** Chance that something `margin` times brighter than needed is seen: even at 1, sure at 4. */
-const seen = (margin: number) => (margin <= 0 ? 0 : 1 / (1 + margin ** -2.4));
+/** Chance that something `margin` times brighter than needed is seen: even at 1, nearly sure at 2.5. */
+const seen = (margin: number) => (margin <= 0 ? 0 : 1 / (1 + margin ** -3.5));
+
+/** What cloud leaves of the chance. */
+export const through = (cloud: number | null) => 1 - (cloud ?? 0) * 0.97;
 
 export function outcomeOf(look: Look, sky: number, sun: number, zenith: number): Outcome {
   if (sun > -6) return 'light';
   if (look.margin < 1) return look.kR >= cameraNeeds(sky) ? 'camera' : 'none';
-  if (look.el >= 60 || (zenith >= look.kR / look.margin && zenith >= look.kR * 0.3)) return 'overhead';
+  if (look.el >= 60 || (zenith >= eyeNeeds(sky) && zenith >= look.kR * 0.3)) return 'overhead';
   return look.el >= 20 || look.top >= 35 ? 'high' : 'low';
 }
 
 export function slotAt(inp: Inputs, f: Frame, t: number): Slot {
   const l = lights(t), sun = azEl(f, l.sun).el, moon = azEl(f, moonFrom(l, f.up)).el;
   const sky = skyglow(sun, moon, l.phase);
-  const { kp, beyond } = kpAt(inp.kp, t);
-  const live = inp.frames?.length ? 1 : inp.live ? liveShare(t, inp.live.validAt) : 0;
+  const kp = kpAt(inp.kp, t).kp, known = covers(inp, t);
+  let live = inp.frames?.length ? 1 : inp.live ? liveShare(t, inp.live.validAt) : 0;
+  if (live > 0 && kpAt(inp.kp, t).beyond) live = 1; // only the map speaks for this time
   const column = new Float32Array(ELEVATIONS.length);
   const look = survey(fieldAt(inp, t), f, sky, column);
   const cloud = cloudAt(inp.clouds, t);
-  const outcome = outcomeOf(look, sky, sun, column[column.length - 1]);
+  const outcome = !known && sun < -6 ? 'unknown' : outcomeOf(look, sky, sun, column[column.length - 1]);
   let chance = 0;
-  if (sun < -6) {
+  if (known && sun < -6) {
     if (live < 1) {
       for (const [shift, weight] of SPREAD) {
         const near = shift === 0 && live === 0 ? look : survey(new KpOval(kp + shift, l.sun), f, sky);
@@ -93,9 +103,9 @@ export function slotAt(inp: Inputs, f: Frame, t: number): Slot {
       }
     }
     chance = chance * (1 - live) + seen(look.margin) * live;
-    chance *= 1 - (cloud ?? 0) * 0.97;
+    chance *= through(cloud);
   }
-  return { t, sun, moon, lit: l.lit, cloud, kp, beyond, live, look, sky, column, outcome, chance };
+  return { t, sun, moon, lit: l.lit, cloud, kp, live, look, sky, column, outcome, chance };
 }
 
 const sunAltitude = (f: Frame, t: number) => azEl(f, lights(t).sun).el;
@@ -127,7 +137,7 @@ export function nights(lat: number, lon: number, now: number, count = 3): { star
     while (start < b && sunAltitude(f, start) > -1) start += 5 * MIN;
     while (end > start && sunAltitude(f, end) > -1) end -= 5 * MIN;
     if (start >= b) { out.push({ start: a + 10 * HOUR, end: a + 14 * HOUR }); continue; } // midnight sun
-    if (end <= now + 20 * MIN) continue;
+    if (end <= now + HOUR) continue; // too little left to show
     out.push({ start, end });
   }
   return out;
@@ -154,76 +164,95 @@ export function outlook(inp: Inputs): Night[] {
   });
 }
 
-/** The best stretch of a night that is still ahead. */
+/** More cloud than this hides the aurora. */
+export const HIDES = 0.75;
+export const byEye = (s: Pick<Slot, 'outcome'>) => s.outcome === 'low' || s.outcome === 'high' || s.outcome === 'overhead';
+const open = (s: Slot) => (s.cloud ?? 0) <= HIDES;
+const ahead = (night: Night, now: number) => night.slots.filter((x) => x.t >= now - STEP && x.sun < -6);
+
+/** The best stretch still ahead in which the eye can see it between the clouds. */
 export function bestWindow(night: Night, now: number): Window | null {
-  const s = night.slots.filter((x) => x.t >= now - STEP);
+  return stretch(ahead(night, now), now, (x) => byEye(x) && open(x), (x) => x.chance, 0.7);
+}
+function stretch(s: Slot[], now: number, fits: (x: Slot) => boolean, worth: (x: Slot) => number, keep: number): Window | null {
   let best: Slot | null = null;
-  for (const x of s) if (x.sun < -6 && (!best || x.chance > best.chance)) best = x;
+  for (const x of s) if (fits(x) && (!best || worth(x) > worth(best))) best = x;
   if (!best) return null;
-  const enough = best.chance * 0.7;
+  const enough = worth(best) * keep, ok = (x: Slot | undefined) => !!x && fits(x) && worth(x) >= enough;
   let i = s.indexOf(best), j = i;
-  while (i > 0 && s[i - 1].chance >= enough) i--;
-  while (j < s.length - 1 && s[j + 1].chance >= enough) j++;
-  // The slot in the middle of the window stands for it better than a spike at one end.
+  // Neighbours in time only: twilight can leave a hole in the list.
+  const next = (a: Slot, b: Slot) => b.t - a.t < 2 * STEP;
+  while (ok(s[i - 1]) && next(s[i - 1], s[i])) i--;
+  while (ok(s[j + 1]) && next(s[j], s[j + 1])) j++;
   return { from: Math.max(now, s[i].t), to: s[j].t, best };
 }
 
 export interface Answer {
+  /** What the night offers. With `hidden`, what it would offer without the cloud. */
   outcome: Outcome;
+  hidden: boolean; // cloud covers all of it
+  /** While hidden: the middle of a clear spell in which only a camera could catch it. */
+  spell: number | null;
+  /** Cloud covers the brightest hours, and what is left is much weaker. */
+  missed: boolean;
+  /** Bright enough, but the sky is too light for it. */
+  drowned: boolean;
   now: boolean; // the window is open already
   from: number;
   to: number;
-  allNight: boolean;
   az: number;
   el: number;
   top: number;
   chance: number;
-  cloud: 'clear' | 'some' | 'most' | null;
+  cloud: 'clear' | 'some' | null; // over the window. Null: no cloud forecast
   moon: boolean; // moonlight takes a real part of it
-  forecast: boolean;
   at: number; // the moment the sky view should show
   night: number;
   better: number | null; // a later night that looks clearly better
 }
 
+/** One answer for a whole night, so that it never contradicts what the strip shows. */
 export function answer(all: Night[], now: number): Answer | null {
   if (!all.length) return null;
-  const windows = all.map((n) => bestWindow(n, now));
-  let i = 0;
+  const windows = all.map((n) => bestWindow(n, now)), chance = (k: number) => windows[k]?.best.chance ?? 0;
   // Near dawn with little left, the coming night is the useful one.
-  if (all[0].end - now < 5 * HOUR && (windows[0]?.best.chance ?? 0) < 0.15 && windows[1]) i = 1;
-  const w = windows[i];
-  if (!w) {
-    const mid = (all[i].start + all[i].end) / 2;
-    return { outcome: 'light' as const, now: false, from: mid, to: mid, allNight: false, az: 0, el: 0, top: 0, chance: 0, cloud: null, moon: false, forecast: true, at: mid, night: i, better: null };
-  }
-  const inside = all[i].slots.filter((s) => s.t >= w.from - STEP && s.t <= w.to);
-  const mean = (pick: (s: Slot) => number) => inside.reduce((a, s) => a + pick(s), 0) / Math.max(1, inside.length);
-  const covers = inside.filter((s) => s.cloud !== null);
-  const cover = covers.length ? covers.reduce((a, s) => a + s.cloud!, 0) / covers.length : null;
-  const b = w.best;
-  const dark = all[i].slots.filter((s) => s.sun < -6 && s.t >= now - STEP);
+  const i = all[0].end - now < 5 * HOUR && chance(0) < 0.15 && all[1] ? 1 : 0;
+  const dark = ahead(all[i], now), known = dark.filter((x) => x.outcome !== 'unknown');
   let better: number | null = null;
-  windows.forEach((x, k) => {
-    if (k > i && x && x.best.chance > 0.2 && x.best.chance > 1.6 * b.chance && (better === null || x.best.chance > windows[better]!.best.chance)) better = k;
-  });
-  return {
-    outcome: b.outcome,
-    now: w.from <= now + STEP,
-    from: w.from,
-    to: w.to,
-    allNight: dark.length > 6 && inside.length >= dark.length * 0.85,
-    az: b.look.az,
-    el: b.look.el,
-    top: b.look.top,
-    chance: b.chance,
-    cloud: cover === null ? null : cover > 0.75 ? 'most' : cover > 0.3 ? 'some' : 'clear',
-    moon: mean((s) => moonglow(s.moon, phaseOf(s.lit))) > 2.5,
-    forecast: b.live < 0.5,
-    at: b.t,
-    night: i,
-    better,
+  windows.forEach((_, k) => { if (k > i && chance(k) > 0.3 && chance(k) > 1.6 * chance(i) && (better === null || chance(k) > chance(better))) better = k; });
+  const mid = (all[i].start + all[i].end) / 2;
+  const plain: Answer = {
+    outcome: 'light', hidden: false, spell: null, missed: false, drowned: false, now: false, from: mid, to: mid,
+    az: 0, el: 0, top: 0, chance: 0, cloud: null, moon: false, at: mid, night: i, better,
   };
+  if (!dark.length) return plain;
+  if (!known.length) return { ...plain, outcome: 'unknown', at: Math.max(now, dark[0].t) };
+  const kR = (x: Slot) => x.look.kR, margin = (x: Slot) => x.look.margin;
+  const tell = (w: Window, more: Partial<Answer> = {}): Answer => {
+    const inside = dark.filter((x) => x.t >= w.from - STEP && x.t <= w.to), b = w.best;
+    const mean = (pick: (x: Slot) => number) => inside.reduce((a, x) => a + pick(x), 0) / Math.max(1, inside.length);
+    return {
+      ...plain, outcome: b.outcome, now: w.from <= now + STEP, from: w.from, to: w.to,
+      az: b.look.az, el: b.look.el, top: b.look.top, chance: b.chance, at: b.t,
+      cloud: inside.some((x) => x.cloud === null) ? null : mean((x) => x.cloud!) > 0.3 ? 'some' : 'clear',
+      moon: mean((x) => moonglow(x.moon, phaseOf(x.lit))) > 2.5,
+      ...more,
+    };
+  };
+  const seen = windows[i];
+  const peak = known.filter(byEye).reduce<Slot | null>((a, x) => (!a || margin(x) > margin(a) ? x : a), null);
+  if (seen) return tell(seen, { missed: !!peak && !open(peak) && margin(peak) > 1.8 * margin(seen.best) });
+  const spell = stretch(known, now, (x) => x.outcome === 'camera' && (x.cloud ?? 0) <= 0.5, kR, 0.5);
+  if (peak) {
+    // Bright enough at some hour, but always behind cloud.
+    const w = stretch(known, now, byEye, margin, 0.7)!;
+    return tell(w, { hidden: true, spell: spell && (spell.from + spell.to) / 2, chance: 0 });
+  }
+  const faint = stretch(known, now, (x) => x.outcome === 'camera' && open(x), kR, 0.6);
+  if (faint) return tell(faint);
+  const behind = stretch(known, now, (x) => x.outcome === 'camera', kR, 0.6);
+  if (behind) return tell(behind, { hidden: true, chance: 0 });
+  const top = known.reduce((a, x) => (kR(x) > kR(a) ? x : a));
+  return { ...plain, outcome: 'none', at: top.t, from: top.t, to: top.t, drowned: kR(top) >= 1 };
 }
 const phaseOf = (lit: number) => (Math.acos(clamp(2 * lit - 1, -1, 1)) * 180) / Math.PI;
-export { glow };

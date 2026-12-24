@@ -1,7 +1,7 @@
 """Fetch every day of NOAA's aurora grid that the Wayback Machine holds.
 
-NOAA keeps only the latest grid. The archive has about one capture for each of
-some 90 days since 2020, which is enough to fit how the oval grows with Kp.
+NOAA keeps only the latest grid. The archive has captures from days spread
+since 2020. fit_oval.py used 135 of them, which is enough to fit how the oval grows with Kp.
 """
 import gzip
 import json

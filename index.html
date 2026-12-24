@@ -10,8 +10,8 @@
 <!--head-->
 </head>
 <body>
-<canvas id="scene"></canvas>
-<canvas id="marks"></canvas>
+<canvas id="scene" tabindex="0" role="application"></canvas>
+<canvas id="marks" aria-hidden="true"></canvas>
 <main>
   <div id="say">
     <form id="search" role="search" autocomplete="off">
@@ -19,8 +19,10 @@
       <button id="locate" type="button"><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M17 3 3 8.6l6.2 2.2L11.4 17z"/></svg></button>
       <ul id="found" role="listbox" hidden></ul>
     </form>
-    <h1 id="headline" aria-live="polite"></h1>
+    <h1 class="heard">Aurora Here</h1>
+    <h2 id="headline" aria-live="polite"></h2>
     <p id="detail"></p>
+    <button type="button" id="more" hidden></button>
     <a id="tour" hidden rel="sponsored noopener" target="_blank"></a>
   </div>
   <div id="tools">
@@ -33,6 +35,7 @@
     <div id="nights" role="menu" hidden></div>
   </div>
   <p id="stamp"></p>
+  <button type="button" id="drawn" hidden></button>
   <canvas id="strip" tabindex="0" role="slider"></canvas>
 </main>
 <dialog id="info"><button type="button" id="shut" class="icon"><svg viewBox="0 0 20 20" aria-hidden="true"><path d="m5 5 10 10M15 5 5 15"/></svg></button><div id="facts"><!--facts--></div><div id="infotext"></div></dialog>

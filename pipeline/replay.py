@@ -59,7 +59,7 @@ def pack(name: str, frames, kp, source: str):
     meta = {"source": source, "frames": [[f[0], f[1]] for f in frames], "kp": kp}
     (folder / f"{name}.json").write_text(json.dumps(meta, separators=(",", ":")))
     t0, t1 = frames[0][0], frames[-1][0]
-    top = max(k for t, k in kp if t0 - 6 * 3600000 < t <= t1)  # NOAA's list can miss a step
+    top = max(k for t, k in kp if t0 - 6 * 3600000 < t <= max(t1, t0 + 12 * 3600000))  # the whole night
     print(f"{name}: {len(frames)} grids, Kp {top}, {(folder / f'{name}.png').stat().st_size / 1000:.0f} kB")
     return {"id": name, "date": dt.datetime.fromtimestamp(t0 / 1000, UTC).strftime("%Y-%m-%d"), "kp": round(top, 1), "frames": len(frames)}
 

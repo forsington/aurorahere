@@ -4,17 +4,17 @@ import { config } from './config.ts';
 import { base, loadAssets, loadLive, loadReplay, loadReplays, metNorway, type Live, type Replay, type ReplayInfo } from './data.ts';
 import { azEl, clamp, frameAt, norm, add, scale, type V3 } from './core/geo.ts';
 import { lights, moonFrom, starMatrix } from './core/ephemeris.ts';
-import { cloudAt, type CloudStep } from './core/feeds.ts';
+import { LIMITS, cloudAt, kpMeasuredTo, type CloudStep } from './core/feeds.ts';
 import { Grid, type Field } from './core/ovation.ts';
-import { HOUR, MIN, fieldAt, nextDark, type Answer, type Night } from './core/outlook.ts';
+import { HIDES, HOUR, MIN, byEye, covers, fieldAt, liveShare, nextDark, type Answer, type Night } from './core/outlook.ts';
 import { moonglow, skyglow } from './core/sky.ts';
-import { groundAt, view, type Pose, type View } from './view/camera.ts';
+import { groundAt, projectGround, view, type Pose, type View } from './view/camera.ts';
 import { Renderer } from './view/renderer.ts';
 import { drawMarks } from './ui/overlay.ts';
 import { Strip } from './ui/strip.ts';
-import { find, loadPlaces, nearest, type Place } from './ui/search.ts';
+import { find, isCalled, loadPlaces, nearest, type Place } from './ui/search.ts';
 import { infoHtml } from './ui/info.ts';
-import { outOfTen, pick } from './ui/strings.ts';
+import { pick, type Said } from './ui/strings.ts';
 import type { Ask, Reply } from './worker.ts';
 
 const $ = <T extends HTMLElement>(id: string) => document.getElementById(id) as T;
@@ -40,6 +40,7 @@ const state = {
   replay: null as (Replay & { grids: Grid[] }) | null,
   nights: [] as Night[],
   told: false,
+  notice: '', // something to say once, such as a refused location
   answer: null as Answer | null,
   limit: [] as [number, number][][],
   eye: 1,
@@ -47,8 +48,8 @@ const state = {
   touched: false,
   structure: config.structure,
 };
-/** Is there anything to work from? */
-const known = () => !!state.replay || !!state.live?.grid || !!state.live?.kp.length;
+/** Is there anything that speaks for the present? */
+const known = () => !!state.replay || (!!state.live && covers({ live: state.live.grid, kp: state.live.kp }, Date.now()));
 const clock = () => (state.replay ? state.replay.grids[0].validAt : Date.now());
 
 // ---------- words
@@ -72,29 +73,61 @@ function nightName(i: number): string {
   if (!n) return '';
   if (state.replay) return longDate(n.start);
   if (i === 0 && morning()) return s.morning;
-  if (i === (morning() ? 1 : 0)) return s.tonight;
+  if (i === (morning() ? 1 : 0)) {
+    const h = Number(hm(Math.max(n.start, clock())).slice(0, 2));
+    return h >= 12 && h < 22 ? s.evening : s.tonight;
+  }
   // A night is named after its evening.
   const evening = n.start + Math.min(6 * HOUR, (n.end - n.start) / 3);
   const day = fmt({ weekday: 'long' }).format(evening);
   return s.code === 'sv' ? `${cap(day)} kväll` : `${day} night`;
 }
 
+const when = (t: number): [string, string] => [longDate(t), hm(t)];
+/** With no data that speaks for now: is NOAA silent, or is what it sends old? */
+function down(): Said {
+  const L = state.live, newest = Math.max(L?.grid?.validAt ?? 0, kpMeasuredTo(L?.kp ?? []) ?? 0);
+  return newest ? s.stale(...when(newest)) : s.down;
+}
+/** What is missing or older than its limit, in the order it matters. */
+function gaps(): string[] {
+  const L = state.live, now = Date.now(), out: string[] = [];
+  if (!L || state.replay) return out;
+  const to = kpMeasuredTo(L.kp);
+  if (!L.kp.length) out.push(s.noKp);
+  else {
+    if (!L.grid) out.push(s.noGrid);
+    else if (Math.abs(now - L.grid.validAt) > LIMITS.map) out.push(s.oldGrid(...when(L.grid.validAt)));
+    if (to !== null && now - to > LIMITS.kp) out.push(s.oldKp(...when(to)));
+  }
+  const cloud = state.clouds[0]?.t;
+  if (state.place && state.cloudsFailed && cloud === undefined) out.push(s.noCloud);
+  else if (cloud !== undefined && now - cloud > LIMITS.cloud) out.push(s.oldCloud(...when(cloud)));
+  return out;
+}
+
 function say() {
   const a = state.answer, on = !!state.place;
   document.body.classList.toggle('start', !on && !state.replay);
-  document.body.classList.toggle('nights', on && state.nights.length > 0 && state.nights[0].slots.length > 1);
-  const said = on && a ? s.answer(a, roundTime, nightName, a.night === 0 && morning()) : on && state.live && !known() ? { ...s.down } : on && state.told ? { ...s.daylight } : { headline: '', detail: '' };
-  if (a?.outcome === 'light' && on) {
-    const d = nextDark(state.place!.lat, state.place!.lon, state.t);
-    if (d) said.detail = s.darkFrom(fmt({ day: 'numeric', month: 'long' }).format(d));
-  } else if (on && a && !state.replay) {
-    const gaps = [!state.live?.kp.length && s.noKp, state.cloudsFailed && s.noCloud].filter(Boolean);
-    said.detail = [said.detail, ...gaps].filter(Boolean).join(' ');
-  }
-  $('headline').textContent = said.headline;
+  document.body.classList.toggle('nights', on && known() && state.nights.length > 0 && state.nights[0].slots.length > 1);
+  let said: Said = { headline: '', detail: '' };
+  if (state.live && !known()) said = { ...down() };
+  else if (on && a) {
+    said = s.answer(a, { time: roundTime, night: nightName, morning: a.night === 0 && morning(), past: !!state.replay });
+    if (a.outcome === 'light' && !state.replay) {
+      const d = nextDark(state.place!.lat, state.place!.lon, state.t);
+      if (d) said.detail = s.darkFrom(fmt({ day: 'numeric', month: 'long' }).format(d));
+    } else said.detail = [said.detail, ...gaps()].filter(Boolean).join(' ');
+  } else if (on && state.told) said = { ...s.daylight };
+  else if (!on) said.detail = gaps().join(' ');
+  if (state.notice) said.detail = [state.notice, said.detail].filter(Boolean).join(' ');
+  if ($('headline').textContent !== said.headline) $('headline').textContent = said.headline;
   $('detail').textContent = said.detail;
+  $('more').hidden = !home.at || !on || `${state.place!.lat},${state.place!.lon}` !== home.at || !!state.replay;
+  $('facts').hidden = $('more').hidden;
   const flip = $('flip');
   flip.hidden = !on;
+  canvas.setAttribute('aria-label', state.sky ? s.sky : s.globe);
   flip.title = state.sky ? s.globe : s.sky;
   flip.setAttribute('aria-label', flip.title);
   flip.innerHTML = state.sky
@@ -103,11 +136,14 @@ function say() {
   $('sight').hidden = !(on && state.sky);
   const link = on ? config.tours[state.place!.cc] : '';
   $<HTMLAnchorElement>('tour').hidden = !link;
-  if (link) { $<HTMLAnchorElement>('tour').href = link; $('tour').textContent = s.tours(state.place!.name); }
-  const grid = state.replay?.grids[0] ?? state.live?.grid;
-  const stamp = document.body.classList.contains('nights') || !grid ? ''
-    : state.replay ? s.replayTime(longDate(state.t), hm(state.t)) : s.mapTime(hm(grid.validAt));
+  if (link) { $<HTMLAnchorElement>('tour').href = link; $('tour').textContent = s.tours(regions.of(state.place!.cc) ?? '', state.place!.cc); }
+  // The globe always says which moment it shows, with the date, and where that comes from.
+  const L = state.live, t = state.t;
+  const stamp = document.body.classList.contains('nights') || !known() ? ''
+    : state.replay ? s.replayTime(...when(t))
+      : L?.grid && liveShare(t, L.grid.validAt) > 0.5 ? s.mapTime(...when(L.grid.validAt)) : s.modelTime(...when(t));
   $('stamp').textContent = stamp;
+  sayTime();
   if (document.activeElement !== input) input.value = state.place?.name ?? '';
 }
 
@@ -166,44 +202,68 @@ function aim(a: Answer) {
 
 // ---------- choosing a place
 
+const regions = new Intl.DisplayNames([s.locale], { type: 'region' });
+
 const input = $<HTMLInputElement>('place'), list = $('found');
 let options: Place[] = [], chosen = -1;
 input.placeholder = s.where;
 input.setAttribute('aria-label', s.where);
 
-async function go(p: Place, quiet = false) {
+/** Goes up each time a place is chosen, so that a slow answer to an earlier choice is dropped. */
+let choice = 0;
+async function go(p: Place | null, quiet = false) {
+  choice++;
   state.place = p;
+  state.notice = '';
   state.clouds = [];
   state.cloudsFailed = false;
   state.nights = [];
   state.told = false;
   state.answer = null;
-  jump = true;
-  input.value = p.name;
+  asked.outlook = 0;
+  jump = !!p;
+  if (!state.replay) { state.follow = true; state.t = Date.now(); }
+  input.value = p?.name ?? '';
   closeList();
   input.blur();
-  if (!quiet) remember(p);
+  if (p && !quiet) remember(p);
   say();
+  if (!p) { lift(false); state.pose.far = 2.6; return changed(); }
   if (known()) ask('outlook', clock());
+  else if (state.live) lift(true);
+  changed();
   // The camera swings over the place while the weather loads.
+  await weather();
+}
+/** Fetch cloud, and again whenever the page looks for news. The last good forecast stays while the service is silent. */
+async function weather() {
+  const p = state.place;
+  if (!p) return;
   try {
     const c = await metNorway.clouds(p.lat, p.lon);
     if (state.place !== p) return;
+    state.cloudsFailed = false;
+    if (c === state.clouds) return;
     state.clouds = c;
-  } catch { if (state.place === p) state.cloudsFailed = true; }
-  if (known()) ask('outlook', clock());
+  } catch {
+    if (state.place !== p) return;
+    state.cloudsFailed = true;
+  }
+  if (known()) ask('outlook', clock()); else say();
 }
 function remember(p: Place) {
-  const q = new URLSearchParams(location.search);
+  const q = new URLSearchParams(location.search), before = location.href;
   q.set('at', `${p.lat},${p.lon}`);
   q.set('name', p.name);
   // A page in one language stays in it once the address changes.
   const lang = document.documentElement.dataset.lang;
   if (lang && !q.has('lang')) q.set('lang', lang);
-  history.replaceState(null, '', `${base}?${q.toString().replace(/%2C/g, ',')}`);
+  const next = `${base}?${q.toString().replace(/%2C/g, ',')}`;
+  if (next !== before) history.pushState(null, '', next);
   try { localStorage.setItem('place', JSON.stringify(p)); } catch { /* storage may be closed */ }
 }
 async function goPoint(lat: number, lon: number, name?: string | null, quiet = false) {
+  const mine = ++choice;
   lat = Math.round(lat * 100) / 100;
   lon = Math.round(lon * 100) / 100;
   let p: Place = { name: name || label(lat, lon), cc: '', lat, lon, tz: seaZone(lon) };
@@ -212,38 +272,61 @@ async function goPoint(lat: number, lon: number, name?: string | null, quiet = f
     if (n.km < 400) p = { ...p, cc: n.place.cc, tz: n.place.tz };
     if (!name && n.km < 60) p.name = n.km < 8 ? n.place.name : s.near(n.place.name);
   } catch { /* the coordinates will do */ }
-  await go(p, quiet);
+  if (mine === choice) await go(p, quiet);
 }
+/** The place in the address, on this page or after going back to it. */
+async function goAddress(): Promise<boolean> {
+  const q = new URLSearchParams(location.search), root = document.documentElement.dataset, mine = ++choice;
+  const at = (q.get('at') ?? root.at)?.split(',').map((x) => (x.trim() ? Number(x) : NaN));
+  if (!at || at.length !== 2 || !(Math.abs(at[0]) <= 90) || !(Math.abs(at[1]) <= 180)) return false;
+  // Anyone can write a link: a name counts only if the place list has it there.
+  let name = q.has('at') ? q.get('name') : root.name;
+  if (q.has('at') && name && !(await isCalled(name, at[0], at[1]).catch(() => false))) name = null;
+  if (mine === choice) await goPoint(at[0], at[1], name, true);
+  return true;
+}
+addEventListener('popstate', () => { void goAddress().then((found) => { if (!found) void go(null); }); });
 const label = (lat: number, lon: number) => {
   const v = (x: number) => Math.abs(x).toFixed(1).replace('.', s.code === 'sv' ? ',' : '.') + '°';
   return `${v(lat)} ${lat < 0 ? s.compass[4] : s.compass[0]}, ${v(lon)} ${lon < 0 ? s.compass[6] : s.compass[2]}`;
 };
 const seaZone = (lon: number) => { const h = Math.round(lon / 15); return h ? `Etc/GMT${h > 0 ? '-' : '+'}${Math.abs(h)}` : 'Etc/GMT'; };
 
-function closeList() { list.hidden = true; input.setAttribute('aria-expanded', 'false'); chosen = -1; }
+function closeList() { list.hidden = true; options = []; input.setAttribute('aria-expanded', 'false'); input.removeAttribute('aria-activedescendant'); chosen = -1; }
 function showList() {
-  const names = new Intl.DisplayNames([s.locale], { type: 'region' });
   list.replaceChildren(...options.map((p, i) => {
     const li = document.createElement('li'), where = document.createElement('span');
     li.id = `option${i}`;
     li.setAttribute('role', 'option');
     li.setAttribute('aria-selected', String(i === chosen));
-    where.textContent = names.of(p.cc) ?? p.cc;
+    where.textContent = [p.region, regions.of(p.cc) ?? p.cc].filter(Boolean).join(', ');
     li.append(p.name, where);
     li.addEventListener('pointerdown', (e) => { e.preventDefault(); void go(p); });
     return li;
   }));
   list.hidden = !options.length;
   input.setAttribute('aria-expanded', String(!!options.length));
-  input.setAttribute('aria-activedescendant', chosen >= 0 ? `option${chosen}` : '');
+  if (chosen >= 0) input.setAttribute('aria-activedescendant', `option${chosen}`); else input.removeAttribute('aria-activedescendant');
+}
+/** One line in place of the list. */
+function nothing(text: string) {
+  const li = document.createElement('li');
+  li.className = 'none';
+  li.setAttribute('role', 'status');
+  li.textContent = text;
+  list.replaceChildren(li);
+  list.hidden = false;
 }
 input.addEventListener('focus', () => { input.select(); void loadPlaces().catch(() => {}); });
 input.addEventListener('input', async () => {
-  const text = input.value, got = await find(text).catch(() => []);
-  if (text !== input.value) return;
+  const text = input.value;
+  let none = s.noPlace;
+  const got = await find(text).catch(() => { none = s.noPlaces; return []; });
+  if (text !== input.value || document.activeElement !== input) return;
   options = got;
   chosen = got.length ? 0 : -1;
   showList();
+  if (!got.length && text.trim()) nothing(none);
 });
 input.addEventListener('keydown', (e) => {
   if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
@@ -254,16 +337,18 @@ input.addEventListener('keydown', (e) => {
 input.addEventListener('blur', () => { closeList(); input.value = state.place?.name ?? ''; });
 $('search').addEventListener('submit', async (e) => {
   e.preventDefault();
-  const p = options[Math.max(0, chosen)] ?? (await find(input.value).catch(() => []))[0];
-  if (p) void go(p);
+  const text = input.value;
+  let none = s.noPlace;
+  const p = options[Math.max(0, chosen)] ?? (await find(text).catch(() => { none = s.noPlaces; return []; }))[0];
+  if (p) void go(p); else if (text.trim()) nothing(none);
 });
 $('locate').title = s.locate;
 $('locate').setAttribute('aria-label', s.locate);
 $('locate').addEventListener('click', () => {
-  const b = $('locate'), fail = () => { b.classList.remove('busy'); if (!state.place) $('detail').textContent = s.noLocation; };
+  const b = $('locate'), mine = choice, fail = () => { b.classList.remove('busy'); if (mine === choice) { state.notice = s.noLocation; say(); } };
   if (!navigator.geolocation) return fail();
   b.classList.add('busy');
-  navigator.geolocation.getCurrentPosition((p) => { b.classList.remove('busy'); void goPoint(p.coords.latitude, p.coords.longitude); }, fail, { timeout: 15000, maximumAge: 600000 });
+  navigator.geolocation.getCurrentPosition((p) => { b.classList.remove('busy'); if (mine === choice) void goPoint(p.coords.latitude, p.coords.longitude); }, fail, { timeout: 15000, maximumAge: 600000 });
 });
 
 // ---------- the scene
@@ -335,6 +420,26 @@ function pace(dt: number) {
   frames = late = 0;
 }
 
+/** Is there aurora in the sky at the moment shown? */
+function lit(): boolean {
+  const slot = nearestSlot();
+  return !!slot && slot.look.kR > 0.3 && slot.sky < 600;
+}
+/** Is there aurora in the picture that a person could see move? */
+function moving(): boolean {
+  if (!known() || info.open || document.hidden) return false;
+  if (state.u <= 0.42) return renderer!.power > 1 && !!now2 && ovalInView(now2);
+  return lit();
+}
+/** Is any lit part of either oval on this side of the globe? */
+function ovalInView(v: View): boolean {
+  for (let lat = -80; lat <= 80; lat += 4) {
+    if (Math.abs(lat) < 48) continue;
+    for (let lon = 0; lon < 360; lon += 12) if (cells[(lat + 90) * 360 + lon] > 5) { const p = projectGround(v, lat, lon); if (p && p.facing > 0.12) return true; }
+  }
+  return false;
+}
+
 function tick(time: number) {
   awake = false;
   if (!renderer) return;
@@ -358,8 +463,8 @@ function tick(time: number) {
   // Until someone takes hold, the globe turns slowly, as if seen from an orbit.
   if (!state.touched && !state.place && drift) { state.pose.lon -= dt * 0.0016; more = true; }
   if (Math.abs(shownEye - state.eye) > 0.002) { shownEye += (state.eye - shownEye) * (1 - Math.exp(-dt / 110)); more = true; } else shownEye = state.eye;
-  // The sheets move slowly for as long as there is any light to move.
-  if (!calm && known() && state.structure && renderer.power > 1) { age += dt / 1000; more = true; }
+  // The sheets move slowly, for as long as there is light in view to move.
+  if (!calm && state.structure && moving()) { age += dt / 1000; more = true; }
   if (state.sky && !flight) pace(dt);
   paint();
   if (more) wake(); else last = 0;
@@ -369,6 +474,7 @@ function paint() {
   const { w, h } = size, r = renderer!;
   if (cellsFor !== state.t) { fillCells(); cellsFor = state.t; }
   const strip = document.body.classList.contains('nights') ? $('strip').clientHeight + 18 : 0;
+  $('drawn').hidden = !(state.sky && state.u > 0.9 && state.structure && lit());
   const phone = w < 640, start = !state.place;
   const frame = {
     w, h,
@@ -397,6 +503,7 @@ function paint() {
     stars, sunAlt, moonGlow: glowMoon, skyGlow: glowSky, cloud, eye: shownEye,
     moonNorth: stars.map((row) => row[1] * -0.39778 + row[2] * 0.91748) as V3,
     spill: slot ? slot.look.kR * (1 - cloud * 0.5) : 0,
+    text: ['say', 'tools'].flatMap((id) => { const b = box(id); return [b.left - 4, b.top - 4, b.right + 4, b.bottom + 4]; }),
     time: age, structure: state.structure ? 1 : 0,
   });
   const g = marks.getContext('2d')!;
@@ -412,11 +519,27 @@ function paint() {
     strips.draw({
       nights: state.nights, answer: state.answer, t: state.t, now: clock(),
       names: state.nights.map((_, i) => nightName(i)),
-      tags: state.nights.map((n) => (state.replay ? (state.replay.grids.length > 1 || Math.abs(state.t - state.replay.grids[0].validAt) < 2 * HOUR ? s.fromMap : s.fromKp) : n.slots.some((x) => x.live > 0.5) ? s.live : s.forecast)),
-      label: state.follow && !state.replay ? s.now : `${hm(state.t)}${slot && slot.sun < -6 && !state.replay ? `, ${(slot.cloud ?? 0) > 0.8 && slot.look.margin >= 1 ? s.cloud : s.chance(outOfTen(slot.chance))}` : ''}`,
+      tags: state.nights.map((n) => (state.replay ? (state.replay.grids.length > 1 || liveShare(state.t, state.replay.grids[0].validAt) >= 1 ? s.fromMap : s.fromKp)
+        : n.slots.some((x) => x.outcome !== 'unknown' && x.sun < -6) ? s.forecast : s.noForecast)),
+      label: playhead(slot),
       hour: (t) => { const [a, b] = hm(t).split(':'); return { hour: b === '00' ? Number(a) : -1, text: a }; },
     });
   }
+}
+/** Where the words are: as wide as the widest of them, not as wide as their column. */
+function box(id: string) {
+  const all = [...$(id).querySelectorAll('input, h2, p, a, button')].map((x) => x.getBoundingClientRect()).filter((r) => r.width);
+  return { left: Math.min(...all.map((r) => r.left)), top: Math.min(...all.map((r) => r.top)), right: Math.max(...all.map((r) => r.right)), bottom: Math.max(...all.map((r) => r.bottom)) };
+}
+/** The time, and in a word what that moment offers. */
+function playhead(slot: ReturnType<typeof nearestSlot>): string {
+  if (state.follow && !state.replay) return s.now;
+  const time = hm(state.t);
+  if (!slot || state.replay || slot.sun >= -6 || slot.outcome === 'none' || slot.outcome === 'light') return time;
+  if (slot.outcome === 'unknown') return `${time}, ${s.noForecast}`;
+  if ((slot.cloud ?? 0) > HIDES) return `${time}, ${s.cloud}`;
+  if (!byEye(slot)) return `${time}, ${s.cameraOnly}`;
+  return `${time}, ${s.chance(slot.chance)}${slot.cloud === null ? ` ${s.ifClear}` : ''}`;
 }
 function nearestSlot() {
   for (const n of state.nights) {
@@ -460,7 +583,7 @@ canvas.addEventListener('pointerdown', (e) => {
   spin = null;
   trail = [];
   state.touched = true;
-  $('nights').hidden = true;
+  if (!menu.hidden) showMenu(false);
 });
 canvas.addEventListener('pointermove', (e) => {
   const p = held.get(e.pointerId);
@@ -524,6 +647,16 @@ $('strip').addEventListener('keydown', (e) => {
   } else if (e.key === 'Home') setTime(clock());
 });
 $('strip').setAttribute('aria-label', s.forecast);
+/** The strip as a slider, for those who hear the page. */
+function sayTime() {
+  const all = state.nights, el = $('strip');
+  if (!all.length) return;
+  el.setAttribute('aria-valuemin', '0');
+  el.setAttribute('aria-valuemax', String(Math.round((all[all.length - 1].end - all[0].start) / MIN)));
+  el.setAttribute('aria-valuenow', String(Math.round((state.t - all[0].start) / MIN)));
+  const i = all.findIndex((n) => state.t <= n.end + MIN);
+  el.setAttribute('aria-valuetext', `${i >= 0 ? nightName(i) : ''} ${playhead(nearestSlot())}`.trim());
+}
 
 $('eye').textContent = s.eye;
 $('eye').title = s.eyeTip;
@@ -533,8 +666,25 @@ function sight(eye: number) {
   state.eye = eye;
   $('eye').setAttribute('aria-checked', String(eye === 1));
   $('camera').setAttribute('aria-checked', String(eye === 0));
+  $('eye').tabIndex = eye === 1 ? 0 : -1;
+  $('camera').tabIndex = eye === 0 ? 0 : -1;
   wake();
 }
+$('sight').setAttribute('aria-label', s.sight);
+$('sight').addEventListener('keydown', (e) => {
+  if (!e.key.startsWith('Arrow')) return;
+  e.preventDefault();
+  sight(1 - state.eye);
+  $(state.eye ? 'eye' : 'camera').focus();
+});
+// The sky and the globe turn with the arrow keys too.
+canvas.addEventListener('keydown', (e) => {
+  const step = state.u > 0.5 ? 60 : 30, d = { ArrowLeft: [step, 0], ArrowRight: [-step, 0], ArrowUp: [0, step], ArrowDown: [0, -step] }[e.key];
+  if (d) turn(d[0], d[1]); else if (e.key === '+' || e.key === '=') zoom(0.85); else if (e.key === '-') zoom(1.17); else return;
+  e.preventDefault();
+  state.touched = true;
+  wake();
+});
 $('eye').addEventListener('click', () => sight(1));
 $('camera').addEventListener('click', () => sight(0));
 $('flip').addEventListener('click', () => lift(!state.sky));
@@ -543,14 +693,14 @@ const info = $<HTMLDialogElement>('info');
 $('about').title = s.info;
 $('about').setAttribute('aria-label', s.info);
 $('shut').setAttribute('aria-label', s.close);
-$('about').addEventListener('click', () => {
+function openInfo(at?: string) {
   const L = state.live, g = L?.grid;
-  const notes = !known() ? [s.down.detail] : [L && !g ? s.noGrid : '', L && !L.kp.length ? s.noKp : '', state.cloudsFailed ? s.noCloud : ''].filter(Boolean);
   $('infotext').innerHTML = infoHtml({
     sv: s.code === 'sv', now: Date.now(), made: g?.madeFrom ?? null, valid: g?.validAt ?? null,
     kpTo: L?.kp.length ? L.kp[L.kp.length - 1].t + 3 * HOUR : null,
     cloudFrom: state.clouds[0]?.t ?? null, cloudTo: state.clouds[state.clouds.length - 1]?.t ?? null,
-    speed: L?.speed ?? null, bz: L?.bz ?? null, replay: !!state.replay, notes, structure: state.structure,
+    speed: L?.speed ?? null, bz: L?.bz ?? null, replay: !!state.replay, structure: state.structure,
+    notes: known() ? gaps() : [Object.values(down()).join(' ')], date: (t) => when(t).join(', '),
   });
   $('average').addEventListener('click', () => {
     state.structure = !state.structure;
@@ -558,7 +708,17 @@ $('about').addEventListener('click', () => {
     wake();
   });
   info.showModal();
-});
+  info.scrollTop = 0;
+  if (at) $(at).scrollIntoView({ block: 'center' });
+}
+$('about').addEventListener('click', () => openInfo());
+// A page of its own for one place holds a text about it, first in the panel.
+const home = document.documentElement.dataset;
+$('more').textContent = document.querySelector('#facts h2')?.textContent ?? '';
+$('more').addEventListener('click', () => openInfo());
+$('drawn').textContent = s.drawnShort;
+$('drawn').addEventListener('click', () => openInfo('curtains'));
+info.addEventListener('close', wake);
 $('shut').addEventListener('click', () => info.close());
 info.addEventListener('click', (e) => { if (e.target === info) info.close(); });
 
@@ -567,23 +727,35 @@ const menu = $('nights');
 $('past').title = s.replays;
 $('past').setAttribute('aria-label', s.replays);
 $('past').addEventListener('click', () => {
-  menu.replaceChildren(...replays.map((r) => item(s.replayName(longDate(Date.parse(r.date + 'T18:00Z')), r.kp), () => void replay(r.id))),
+  menu.replaceChildren(...replays.map((r) => item(s.replayName(longDate(Date.parse(r.date + 'T18:00Z')), r.kp.toLocaleString(s.locale)), () => void replay(r.id))),
     ...(state.replay ? [item(s.backToLive, () => void replay(null))] : []));
-  menu.hidden = !menu.hidden;
-  $('past').setAttribute('aria-expanded', String(!menu.hidden));
+  showMenu(!!menu.hidden);
+  menu.querySelector('button')?.focus();
+});
+function showMenu(on: boolean) {
+  const inside = menu.contains(document.activeElement);
+  menu.hidden = !on;
+  $('past').setAttribute('aria-expanded', String(on));
+  if (!on && inside) $('past').focus();
+}
+menu.addEventListener('keydown', (e) => {
+  const all = [...menu.querySelectorAll('button')], i = all.indexOf(document.activeElement as HTMLButtonElement);
+  if (e.key !== 'ArrowDown' && e.key !== 'ArrowUp') return;
+  e.preventDefault();
+  all[(i + (e.key === 'ArrowDown' ? 1 : -1) + all.length) % all.length]?.focus();
 });
 function item(text: string, act: () => void) {
   const b = document.createElement('button');
   b.type = 'button';
   b.role = 'menuitem';
   b.textContent = text;
-  b.addEventListener('click', () => { menu.hidden = true; $('past').setAttribute('aria-expanded', 'false'); act(); });
+  b.addEventListener('click', () => { showMenu(false); act(); });
   return b;
 }
 async function replay(id: string | null) {
   if (id) {
     const r = await loadReplay(id).catch(() => null);
-    if (!r) return state.live ? undefined : void refresh();
+    if (!r) return state.live ? undefined : refresh();
     state.replay = { ...r, grids: r.frames.map((f) => new Grid(f.cells, f.t, f.made)) };
   } else state.replay = null;
   state.follow = !id;
@@ -593,11 +765,11 @@ async function replay(id: string | null) {
   state.answer = null;
   say();
   changed();
-  if (!id && !state.live) return void refresh();
-  if (state.place) { jump = true; ask('outlook', clock()); }
+  if (!id && !state.live) return refresh();
+  if (state.place) { jump = true; if (known()) ask('outlook', clock()); }
 }
 document.addEventListener('keydown', (e) => {
-  if (e.key === 'Escape' && !info.open && document.activeElement !== input) { if (!menu.hidden) menu.hidden = true; else if (state.sky) lift(false); }
+  if (e.key === 'Escape' && !info.open && document.activeElement !== input) { if (!menu.hidden) showMenu(false); else if (state.sky) lift(false); }
 });
 
 // ---------- start
@@ -618,11 +790,15 @@ async function refresh() {
   const old = state.live;
   state.live = { ...got, grid: got.grid ?? old?.grid ?? null, kp: got.kp.length ? got.kp : old?.kp ?? [] };
   if (state.replay) return;
+  // A tab left open for a day must not go on showing yesterday.
+  if (state.t < Date.now() - HOUR) state.follow = true;
   if (state.follow) state.t = Date.now();
+  if (!known()) { state.nights = []; state.answer = null; state.told = false; asked.outlook = 0; }
   if (state.place && known()) ask('outlook', clock());
-  else if (state.place) lift(true);
+  else if (state.place && !state.sky) lift(true);
   say();
   changed();
+  await weather();
 }
 
 /** The day side faces away and midnight faces us, tilted so that the pole shows. */
@@ -641,23 +817,21 @@ async function start() {
     return;
   }
   resize();
-  let saved: Place | null = null;
-  const number = (x: string) => (x.trim() ? Number(x) : NaN);
-  const at = params.get('at')?.split(',').map(number) ?? document.documentElement.dataset.at?.split(',').map(Number);
-  const name = params.get('name') ?? document.documentElement.dataset.name;
-  if (!at) try { saved = JSON.parse(localStorage.getItem('place') ?? 'null'); } catch { /* ignore */ }
+  const renders = renderer;
   void document.fonts.load('500 13px "Schibsted Grotesk Variable"').then(wake);
-  const assets = loadAssets().then((a) => { renderer!.load(a); wake(); });
-  const list2 = loadReplays().then((r) => { replays = r; }).catch(() => {});
+  void loadAssets().then((a) => { renders.load(a); wake(); }, () => {});
+  const listed = loadReplays().then((r) => { replays = r; }).catch(() => {});
+  // The place first: its name shows at once, however slow the data is.
+  let saved: Place | null = null;
+  if (!params.has('at') && !document.documentElement.dataset.at) try { saved = JSON.parse(localStorage.getItem('place') ?? 'null'); } catch { /* ignore */ }
+  if (saved && typeof saved.name === 'string' && Number.isFinite(saved.lat) && Number.isFinite(saved.lon)) void go(saved, true);
+  else void goAddress();
   const wanted = params.get('replay');
-  if (wanted) await list2;
+  if (wanted) await listed;
   if (wanted && replays.some((r) => r.id === wanted)) await replay(wanted); else await refresh();
-  await assets;
-  if (at && at.length === 2 && Math.abs(at[0]) <= 90 && Math.abs(at[1]) <= 180) void goPoint(at[0], at[1], name, !params.has('at'));
-  else if (saved && typeof saved.name === 'string' && Number.isFinite(saved.lat) && Number.isFinite(saved.lon)) void go(saved);
   setInterval(() => { if (!document.hidden) void refresh(); }, 5 * MIN);
   document.addEventListener('visibilitychange', () => { if (!document.hidden && Date.now() - (state.live?.at ?? 0) > 5 * MIN) void refresh(); });
 }
 void start();
 // A handle for tests/smoke.mjs.
-if (import.meta.env.DEV || params.has('probe')) Object.assign(window, { app: { state, wake, lift, setTime, sight, zoom, turn, get renderer() { return renderer; }, view: () => now2, field: () => fieldAt(inputs(), state.t) } });
+if (import.meta.env.DEV || params.has('probe')) Object.assign(window, { app: { state, wake, refresh, lift, setTime, sight, zoom, turn, get renderer() { return renderer; }, view: () => now2, field: () => fieldAt(inputs(), state.t) } });

@@ -1,8 +1,9 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { EARTH_KM, RAD, elevationOf, frameAt, groundArc, magneticLat } from '../src/core/geo.ts';
+import { EARTH_KM, RAD, azEl, elevationOf, frameAt, groundArc, magneticLat } from '../src/core/geo.ts';
+import { lights } from '../src/core/ephemeris.ts';
 import { flux, hemisphericPower, parseOvation, type Field } from '../src/core/ovation.ts';
-import { DARK, SHELLS, eyeNeeds, glow, noaaViewLine, skyglow, survey, transmission, viewLimit } from '../src/core/sky.ts';
+import { DARK, SHELLS, cameraNeeds, eyeNeeds, glow, noaaViewLine, skyglow, survey, transmission, viewLimit } from '../src/core/sky.ts';
 import { json, text } from './helpers.ts';
 
 const near = (a: number, b: number, d: number, what = '') => assert.ok(Math.abs(a - b) <= d, `${what} ${a} is not within ${d} of ${b}`);
@@ -46,7 +47,8 @@ test('twilight and moonlight raise what the eye needs', () => {
   assert.ok(skyglow(-6, -20, 90) > 500);
   assert.ok(skyglow(-30, 50, 0) > 10 && skyglow(-30, 50, 0) < 14);
   assert.ok(skyglow(-30, 50, 90) < 2.5, 'a half Moon gives about a tenth of a full one');
-  assert.ok(eyeNeeds(skyglow(-30, 50, 0)) > 3 * eyeNeeds(DARK));
+  assert.ok(eyeNeeds(DARK, 10) > 4 * eyeNeeds(DARK, 60), 'low down it takes far more');
+  assert.ok(eyeNeeds(skyglow(-30, 50, 0)) > 2 * eyeNeeds(DARK));
 });
 
 test('OVATION files are read into a grid, and bad ones are refused', () => {
@@ -73,24 +75,26 @@ test('the energy in the grid adds up to the power NOAA states', () => {
   near(ours, stated, stated * 0.05);
 });
 
-test('the view limit lies on the equator side of the oval, a few degrees past NOAA’s view line', () => {
+test('the view limit on the globe keeps close to NOAA’s view line, and stops where it is day', () => {
+  const t = Date.parse('2026-12-24T17:00:00Z'), sun = lights(t).sun;
   for (const name of ['active', 'storm']) {
     const g = parseOvation(json(`noaa/ovation-${name}.json`)), d: number[] = [];
     for (let lon = 0; lon < 360; lon += 10) {
-      const a = viewLimit(g, lon, true), b = noaaViewLine(g, lon, true);
+      const a = viewLimit(g, lon, true, sun), b = noaaViewLine(g, lon, true);
+      if (a !== null) assert.ok(azEl(frameAt(a, lon), sun).el < -6, `${lon} is dark`);
       if (a !== null && b !== null) d.push(b - a);
     }
     d.sort((x, y) => x - y);
     console.log(`# ${name}: our limit is ${d[d.length >> 1].toFixed(1)} degrees further out than NOAA's (middle of ${d.length} longitudes)`);
-    assert.ok(d[d.length >> 1] > 1 && d[d.length >> 1] < 10);
+    assert.ok(d[d.length >> 1] > -3 && d[d.length >> 1] < 3);
   }
 });
 
-test('in the storm the aurora is seen low in Berlin and all over the sky in Umeå', () => {
+test('in the storm the aurora is a low glow for a camera in Berlin and all over the sky in Umeå', () => {
   const g = parseOvation(json('noaa/ovation-storm.json'));
   const umea = survey(g, frameAt(63.83, 20.26), DARK), berlin = survey(g, frameAt(52.52, 13.4), DARK);
   assert.equal(umea.top, 90);
-  assert.ok(berlin.margin > 1 && berlin.top < 50, JSON.stringify(berlin));
+  assert.ok(berlin.kR > cameraNeeds(DARK) && berlin.margin < 1 && berlin.top < 50, JSON.stringify(berlin));
   assert.ok(berlin.az < 25 || berlin.az > 335);
   assert.ok(survey(g, frameAt(-45.87, 170.5), DARK).az > 90, 'south of the equator it is towards the south');
   assert.equal(survey(g, frameAt(0, 20), DARK).kR, 0);

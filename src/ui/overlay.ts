@@ -69,7 +69,7 @@ export function drawMarks(g: CanvasRenderingContext2D, m: Marks) {
       const big = i % 3 === 0;
       g.fillStyle = `rgba(225,232,240,${(big ? 0.85 : 0.3) * near})`;
       g.fillRect(p.x - 0.5, p.y + 1, 1, big ? 7 : 4);
-      if (big) {
+      if (big && !m.avoid.some((r) => r.width && p.x > r.left - 14 && p.x < r.right + 14 && p.y + 28 > r.top && p.y < r.bottom + 4)) {
         font(i % 6 ? 13 : 16, i % 6 ? 400 : 600);
         g.fillText(s.compass[i / 3], p.x, p.y + (i % 6 ? 23 : 25));
       }
@@ -132,7 +132,9 @@ function measure(g: CanvasRenderingContext2D, m: Marks, near: number, font: (px:
   const f = frameAt(m.home!.lat, m.home!.lon), el = five(m.best!.el);
   // Beside the brightest part, on whichever side has more room.
   const mid = project(m.view, lookDir(f, m.best!.az, 0));
-  const side = mid && mid.x > m.w * 0.62 ? -1 : 1, az = m.best!.az + side * (m.w < 640 ? 13 : 19);
+  font(14, 500);
+  const label = g.measureText(m.s.fists(el)).width;
+  const side = mid && mid.x + (m.w < 640 ? 95 : 130) + label > m.w - 8 ? -1 : 1, az = m.best!.az + side * (m.w < 640 ? 13 : 19);
   const foot = project(m.view, lookDir(f, az, 0)), up = project(m.view, lookDir(f, az, 10)), mark = project(m.view, lookDir(f, az, el));
   if (!foot || !up || !mark) return;
   const h = Math.hypot(up.x - foot.x, up.y - foot.y), out = side * h * 0.62;
@@ -142,29 +144,30 @@ function measure(g: CanvasRenderingContext2D, m: Marks, near: number, font: (px:
   fist(g, h, side, near);
   g.restore();
   g.strokeStyle = `rgba(240,244,250,${0.8 * near})`;
+  g.fillStyle = `rgba(240,244,250,${0.95 * near})`;
   g.lineWidth = 1.25;
   g.beginPath();
+  const x = el > 10 ? mark.x + side * 13 : foot.x + out + side * 18, fits = side > 0 ? x + label < m.w - 6 : x - label > 6;
   if (el > 10) {
     g.moveTo(up.x, up.y - 4);
     for (let e = 11; e <= el; e++) { const p = project(m.view, lookDir(f, az, e)); if (p) g.lineTo(p.x, p.y); }
     g.moveTo(mark.x - 7, mark.y);
     g.lineTo(mark.x + 7, mark.y);
-  } else {
+  } else if (fits) {
     g.moveTo(foot.x + out, mark.y);
     g.lineTo(foot.x + out + side * 12, mark.y);
   }
   g.stroke();
-  font(14, 500);
-  g.fillStyle = `rgba(240,244,250,${0.95 * near})`;
-  const x = el > 10 ? mark.x + side * 13 : foot.x + out + side * 18;
-  g.textAlign = side > 0 ? 'left' : 'right';
-  g.fillText(m.s.fists(el), x, mark.y + 5);
+  // On a narrow screen the words go above the hand, whole.
+  g.textAlign = fits ? (side > 0 ? 'left' : 'right') : 'center';
+  if (fits) g.fillText(m.s.fists(el), x, mark.y + 5);
+  else g.fillText(m.s.fists(el), Math.min(m.w - 6 - label / 2, Math.max(6 + label / 2, mark.x)), Math.min(mark.y, up.y) - 9);
 }
 /** A closed hand, fingers towards us and thumb across them, on a wrist. `h` is its height in pixels. */
 function fist(g: CanvasRenderingContext2D, h: number, side: number, near: number) {
   g.scale(side * h, h);
-  const ink = `rgba(236,241,248,${0.9 * near})`, skin = `rgba(24,29,37,${0.94 * near})`;
-  g.lineWidth = Math.max(1.2, h * 0.022) / h;
+  const ink = `rgba(214,223,232,${0.6 * near})`, skin = `rgba(24,29,37,${0.94 * near})`;
+  g.lineWidth = Math.max(1, h * 0.016) / h;
   g.lineJoin = 'round';
   g.strokeStyle = ink;
   g.fillStyle = skin;

@@ -17,6 +17,7 @@ export interface Facts {
   replay: boolean;
   notes: string[];
   structure: boolean;
+  date(t: number): string;
 }
 
 const HOUR = 3600000;
@@ -26,17 +27,17 @@ export function infoHtml(f: Facts): string {
   const L = (en: string, sv: string) => (f.sv ? sv : en);
   const lo = f.now - 12 * HOUR, hi = f.now + 72 * HOUR;
   const at = (t: number) => Math.min(100, Math.max(0, ((t - lo) / (hi - lo)) * 100));
-  const ago = (t: number) => {
-    const m = Math.round((f.now - t) / 60000);
-    if (m < 90) return L(`${Math.max(0, m)} min old`, `${Math.max(0, m)} min gammal`);
-    return L(`${Math.round(m / 60)} h old`, `${Math.round(m / 60)} h gammal`);
-  };
+  /** Hours up to two days, then days. */
+  const long = (h: number) => (h < 1.5 ? L(`${Math.max(0, Math.round(h * 60))} min`, `${Math.max(0, Math.round(h * 60))} min`)
+    : h < 48 ? `${Math.round(h)} h` : L(`${Math.round(h / 24)} days`, `${Math.round(h / 24)} dygn`));
+  const ago = (t: number) => { const h = Math.max(0, (f.now - t) / HOUR); return h > 48 ? f.date(t) : L(`${long(h)} old`, `${long(h)} ${h < 48 ? 'gammal' : ''}`); };
+  const left = (t: number) => (t > f.now ? L(`${long((t - f.now) / HOUR)} ahead`, `${long((t - f.now) / HOUR)} framåt`) : L(`ended ${f.date(t)}`, `slutade ${f.date(t)}`));
   const row = (name: string, from: number, to: number, text: string) =>
     `<span>${name}</span><i class="span"><b style="left:${at(from)}%;width:${Math.max(1, at(to) - at(from))}%"></b><b style="left:${at(f.now)}%;width:1.5px;height:12px;top:-5px;border-radius:0;background:var(--ink)"></b></i><span>${text}</span>`;
   const rows = [
     f.made !== null && f.valid !== null ? row(L('Live map', 'Kartan'), f.made, f.valid, ago(f.made)) : '',
-    f.kpTo !== null ? row(L('Kp forecast', 'Kp-prognos'), f.now, f.kpTo, L(`${Math.round((f.kpTo - f.now) / HOUR)} h ahead`, `${Math.round((f.kpTo - f.now) / HOUR)} h framåt`)) : '',
-    f.cloudTo !== null ? row(L('Cloud', 'Moln'), Math.max(lo, f.cloudFrom!), f.cloudTo, L(`${Math.round((f.cloudTo - f.now) / HOUR / 24)} days ahead`, `${Math.round((f.cloudTo - f.now) / HOUR / 24)} dygn framåt`)) : '',
+    f.kpTo !== null ? row(L('Kp forecast', 'Kp-prognos'), Math.min(f.now, f.kpTo), f.kpTo, left(f.kpTo)) : '',
+    f.cloudTo !== null ? row(L('Cloud', 'Moln'), Math.max(lo, f.cloudFrom!), f.cloudTo, left(f.cloudTo)) : '',
   ].join('');
   const wind = f.speed !== null && f.bz !== null
     ? L(`Right now it blows at ${Math.round(f.speed)} km/s and its magnetic field points ${f.bz < 0 ? 'south, which lets energy in' : 'north, which keeps energy out'}.`,
@@ -47,21 +48,26 @@ export function infoHtml(f: Facts): string {
 ${f.notes.map((n) => `<p>${n}</p>`).join('')}
 ${rows && !f.replay ? `<div class="age">${rows}</div>` : ''}
 <h3>${L('Measured', 'Uppmätt')}</h3>
-<p>${L('The solar wind, by satellites 1.5 million km towards the Sun.', 'Solvinden, av satelliter 1,5 miljoner km mot solen.')} ${wind}</p>
+<p>${L('The solar wind, measured by satellites 1.5 million km from the Earth, towards the Sun.', 'Solvinden, mätt av satelliter 1,5 miljoner km från jorden, i riktning mot solen.')} ${wind}</p>
 <h3>${L('Modelled', 'Beräknat')}</h3>
 <p>${L(
-    'NOAA’s OVATION model turns the solar wind into a map of the aurora 30 to 90 minutes ahead. How bright the aurora is, and above which places, comes from there. The light is set at the heights aurora usually has, 100 to 330 km, and followed through the air to where you stand: that gives how high it looks. The single curtains and rays are drawn to show how that light usually gathers. Where each one stands is not known.',
-    'NOAA:s modell OVATION gör om solvinden till en karta över norrskenet 30 till 90 minuter framåt. Hur ljust norrskenet är, och över vilka platser, kommer därifrån. Ljuset läggs på de höjder norrsken brukar ha, 100 till 330 km, och följs genom luften till där du står: det ger hur högt det syns. De enskilda draperierna och strålarna är ritade för att visa hur ljuset brukar samlas. Var de står vet ingen.')}</p>
+    'NOAA’s OVATION model turns the solar wind into a map of the aurora 30 to 90 minutes ahead. How bright the aurora is, and above which places, comes from there. The light is set at the heights aurora usually has, 100 to 330 km, and followed through the air to where you stand: that gives how high it looks.',
+    'NOAA:s modell OVATION gör om solvinden till en karta över norrskenet 30 till 90 minuter framåt. Hur starkt norrskenet lyser, och över vilka platser, kommer därifrån. Ljuset läggs på de höjder norrsken brukar ha, 100 till 330 km, och följs genom luften till där du står: det ger hur högt upp det syns.')}</p>
+<p id="curtains">${L('The curtains and rays are drawn, to show how the light usually gathers. Where each one stands is not known.', 'Draperierna och strålarna är tecknade, för att visa hur ljuset brukar samlas. Var de står på riktigt är inte känt.')}</p>
 <p><button type="button" id="average" class="switch" role="switch" aria-checked="${!f.structure}"><i></i>${L('Show the plain average', 'Visa bara medelvärdet')}</button></p>
+<h3>${L('How far to trust it', 'Hur säkert det är')}</h3>
 <p>${L(
-    'Your horizon is taken as flat and your site as dark. Street light hides faint aurora. “Can be seen” means at least 1 kilorayleigh, about as bright as the Milky Way, or more where moonlight or twilight competes. The line this gives usually lies a few degrees of latitude further from the pole than NOAA’s own view line, which a study of sightings found too cautious (Case and others, 2016).',
-    'Horisonten räknas som platt och platsen som mörk. Gatljus döljer svagt norrsken. ”Kan ses” betyder minst 1 kilorayleigh, ungefär som Vintergatan, eller mer när månljus eller skymning konkurrerar. Gränsen hamnar oftast några breddgrader längre från polen än NOAA:s egen, som en studie av observationer fann för försiktig (Case med flera, 2016).')}</p>
+    'The chance has not been tested against sightings. It is the model’s own estimate, in three steps: good, fair and slim. NOAA’s own line for how far away aurora can be seen is more cautious than this page: at most places it asks for a Kp about one step higher.',
+    'Chansen är inte prövad mot observationer. Den är modellens egen uppskattning, i tre steg: god, viss och liten. NOAA:s egen gräns för hur långt bort norrsken kan ses är försiktigare än den här sidan: på de flesta platser kräver den ett Kp som är ungefär ett steg högre.')}</p>
+<p>${L(
+    'Your horizon is taken as flat and your site as dark: street light hides faint aurora. “Look” means bright enough for the eye, and near the horizon that takes several times more light than high up. Below that, a camera may still catch a glow. The limit is set after how often aurora is seen in Finland, and after NOAA’s line.',
+    'Horisonten räknas som platt och platsen som mörk: gatljus döljer svagt norrsken. ”Titta” betyder starkt nog för ögat, och nära horisonten krävs flera gånger mer ljus än högt upp. Under den gränsen kan en kamera ändå fånga ett sken. Gränsen är satt efter hur ofta norrsken syns i Finland och efter NOAA:s gräns.')}</p>
 <h3>${L('Forecast', 'Prognos')}</h3>
 <p>${L(
-    `Beyond three hours there is only NOAA’s Kp forecast. The oval for each Kp comes from a fit to ${FITTED_GRIDS} of NOAA’s own past maps, in approximate magnetic coordinates (a centred dipole). The chance allows for Kp being off by about one step, which is an assumption, and for cloud. Kp forecasts for the third night are often wrong.`,
-    `Efter tre timmar finns bara NOAA:s Kp-prognos. Ovalen för varje Kp kommer från en anpassning till ${FITTED_GRIDS} av NOAA:s egna tidigare kartor, i ungefärliga magnetiska koordinater (en centrerad dipol). Chansen räknar med att Kp kan slå fel med ungefär ett steg, vilket är ett antagande, och med molnen. Prognosen för tredje natten är ofta fel.`)}</p>
+    `From one hour ahead NOAA’s map gives way to its Kp forecast, and beyond three hours there is only that. The oval for each Kp comes from a fit to ${FITTED_GRIDS} of NOAA’s own past maps, in approximate magnetic coordinates (a centred dipole). The chance allows for Kp being off by about one step, which is an assumption, and for cloud. Kp forecasts for the third night are often wrong.`,
+    `Efter en timme tar NOAA:s Kp-prognos gradvis över från kartan, och efter tre timmar finns bara den. Ovalen för varje Kp kommer från en anpassning till ${FITTED_GRIDS} av NOAA:s egna tidigare kartor, i ungefärliga magnetiska koordinater (en centrerad dipol). Chansen räknar med moln och med att Kp kan slå fel med ungefär ett steg, vilket är ett antagande. Prognosen för den tredje natten är ofta fel.`)}</p>
 <p>${L('Cloud is a forecast of how much of the sky is covered, not where, so it is drawn as an even veil. The Sun, the Moon and the stars are computed. The Moon is drawn at twice its size so its phase shows, and the Milky Way as a plain band.',
-    'Moln är en prognos för hur stor del av himlen som täcks, inte var, så de ritas som en jämn slöja. Solen, månen och stjärnorna är beräknade. Månen ritas dubbelt så stor för att fasen ska synas, och Vintergatan som ett enkelt band.')}</p>
+    'Moln är en prognos för hur stor del av himlen som täcks, inte vilken del, så de ritas som en jämn slöja. Solen, månen och stjärnorna är beräknade. Månen ritas dubbelt så stor för att fasen ska synas, och Vintergatan som ett enkelt band.')}</p>
 <p>${L('A fist held out at arm’s length is about 10 degrees high.', 'En knytnäve på rak arm är ungefär 10 grader hög.')}</p>
 <h3>${L('Sources', 'Källor')}</h3>
 <ul>
@@ -73,7 +79,7 @@ ${rows && !f.replay ? `<div class="age">${rows}</div>` : ''}
 <li>${L('Stars', 'Stjärnor')}: ${a('https://www.wikidata.org/', 'Wikidata')}, CC0</li>
 <li>${L('The storm of 20 January 2026: NOAA’s file, kept by the', 'Stormen den 20 januari 2026: NOAA:s fil, sparad av')} ${a('https://web.archive.org/', 'Internet Archive')}</li>
 </ul>
-${import.meta.env.PROD ? `<p>${L(`<a href="${base}places/">Aurora by place</a>`, `<a href="${base}sv/platser/">Norrsken ort för ort</a>`)}</p>\n` : ''}<p>${L('This site is not made or endorsed by NOAA or MET Norway. Your place stays in this browser. Its position, rounded to about a kilometre, goes to MET Norway to fetch the cloud forecast.',
-    'Sidan är inte gjord eller godkänd av NOAA eller MET Norway. Din plats stannar i webbläsaren. Positionen, avrundad till ungefär en kilometer, skickas till MET Norway för att hämta molnprognosen.')}</p>
-${config.supportUrl ? `<p>${a(config.supportUrl, L('Support this site', 'Stöd sidan'))}</p>` : ''}`;
+${import.meta.env.PROD ? `<p>${L(`<a href="${base}places/">Aurora by place</a>`, `<a href="${base}sv/platser/">Norrsken ort för ort</a>`)}</p>\n` : ''}<p>${L('This site is not made or endorsed by NOAA or MET Norway. Your position, rounded to about a kilometre, is sent to MET Norway to fetch the cloud forecast. MET Norway stores it with your IP address. Otherwise the place is kept only in this browser and in the page’s address.',
+    'Sidan är inte gjord eller godkänd av NOAA eller MET Norway. Din position, avrundad till ungefär en kilometer, skickas till MET Norway för att hämta molnprognosen. MET Norway sparar den tillsammans med din IP-adress. I övrigt finns platsen bara i din webbläsare och i sidans adress.')}</p>
+${config.supportUrl ? `<p><a href="${config.supportUrl}" target="_blank" rel="sponsored noopener">${L('Support this site (paid link)', 'Stöd sidan (betallänk)')}</a></p>` : ''}`;
 }

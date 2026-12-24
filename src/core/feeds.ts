@@ -16,13 +16,13 @@ export function parseKp(json: unknown): KpStep[] {
   return out;
 }
 
-/** Kp at a time, eased between the middles of its three-hour steps. */
+/** Kp at a time, eased between the middles of its three-hour steps. Beyond: the file says nothing about that time. */
 export function kpAt(steps: KpStep[], t: number): { kp: number; beyond: boolean } {
   const mid = (i: number) => steps[i].t + 1.5 * HOUR;
   const last = steps.length - 1;
   if (last < 0) return { kp: 2, beyond: true };
   if (t >= mid(last)) return { kp: steps[last].kp, beyond: t > steps[last].t + 3 * HOUR };
-  if (t <= mid(0)) return { kp: steps[0].kp, beyond: false };
+  if (t <= mid(0)) return { kp: steps[0].kp, beyond: t < steps[0].t };
   let i = 0;
   while (mid(i + 1) < t) i++;
   const f = (t - mid(i)) / (mid(i + 1) - mid(i));
@@ -45,4 +45,13 @@ export function cloudAt(steps: CloudStep[], t: number): number | null {
   const a = steps[i], b = steps[i + 1] ?? a;
   const f = b.t > a.t ? Math.min(1, Math.max(0, (t - a.t) / (b.t - a.t))) : 0;
   return a.cover * (1 - f) + b.cover * f;
+}
+
+/** How old each source may be before the page says so. */
+export const LIMITS = { map: 2 * HOUR, kp: 12 * HOUR, cloud: 6 * HOUR };
+/** The end of the last measured step in the Kp file, which says how fresh the file is. */
+export function kpMeasuredTo(steps: KpStep[]): number | null {
+  let last: number | null = null;
+  for (const s of steps) if (!s.forecast) last = s.t + 3 * HOUR;
+  return last;
 }

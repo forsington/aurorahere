@@ -1,6 +1,6 @@
 // Sun and Moon, after Meeus, "Astronomical Algorithms", chapters 12, 22, 25, 47.
 // Truncated to about 0.01 degrees for the Sun and 0.02 for the Moon.
-import { DEG, RAD, add, dot, norm, scale, type Frame, type V3, azEl, EARTH_KM } from './geo.ts';
+import { DEG, RAD, add, dot, norm, scale, type V3, EARTH_KM } from './geo.ts';
 
 const sin = (d: number) => Math.sin(d * RAD);
 const cos = (d: number) => Math.cos(d * RAD);
@@ -94,7 +94,6 @@ export function lights(ms: number): Lights {
 
 /** Direction to the Moon from a place on the ground: it is near enough for parallax. */
 export const moonFrom = (l: Lights, up: V3): V3 => norm(add(scale(l.moon, l.moonKm / EARTH_KM), up, -1));
-export const altitude = (f: Frame, d: V3) => azEl(f, d);
 
 /** Rotation from J2000 star positions to the Earth-fixed frame, as rows. */
 export function starMatrix(ms: number): V3[] {

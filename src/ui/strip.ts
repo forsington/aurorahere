@@ -25,7 +25,6 @@ export class Strip {
   private boxes: Box[] = [];
   private art: HTMLCanvasElement[] = [];
   private artFor: Night[] | null = null;
-  private model: StripModel | null = null;
   onScrub: (t: number) => void = () => {};
 
   constructor(canvas: HTMLCanvasElement) {
@@ -51,7 +50,6 @@ export class Strip {
   }
 
   draw(m: StripModel) {
-    this.model = m;
     const c = this.canvas, w = c.clientWidth, h = c.clientHeight, dpr = Math.min(3, devicePixelRatio || 1);
     if (!w || !h) return;
     if (c.width !== Math.round(w * dpr) || c.height !== Math.round(h * dpr)) {
@@ -182,18 +180,19 @@ export class Strip {
   private moon(g: CanvasRenderingContext2D, b: Box, plotH: number) {
     g.strokeStyle = 'rgba(246,240,220,.55)';
     g.lineWidth = 1;
-    g.beginPath();
     let up = false, high: Slot | null = null;
+    for (const q of b.night.slots) if (q.moon >= 0 && (!high || q.moon > high.moon)) high = q;
+    // The disc stands at its highest. A night that holds only the start or the end of its path gets no line either.
+    const first = b.night.slots[0], final = b.night.slots[b.night.slots.length - 1];
+    if (!high || high.moon < 3 || high === first || high === final) return;
+    g.beginPath();
     for (const q of b.night.slots) {
       if (q.moon < 0) { up = false; continue; }
       const p = this.xy(b, q, plotH, q.moon / 90);
       if (up) g.lineTo(...p); else g.moveTo(...p);
       up = true;
-      if (!high || q.moon > high.moon) high = q;
     }
     g.stroke();
-    const first = b.night.slots[0], final = b.night.slots[b.night.slots.length - 1];
-    if (!high || high.moon < 3 || high === first || high === final) return;
     const [x, y] = this.xy(b, high, plotH, high.moon / 90), r = 5;
     const next = b.night.slots.at(-1)!.lit > b.night.slots[0].lit ? 1 : -1; // waxing: lit on the right
     g.fillStyle = 'rgb(52,57,65)';
@@ -207,7 +206,6 @@ export class Strip {
     g.ellipse(x, y, Math.abs(k) * r, r, 0, Math.PI / 2, -Math.PI / 2, (k > 0) === (next > 0));
     g.fill();
   }
-  redraw() { if (this.model) this.draw(this.model); }
 }
 
 /** One pixel for each slot across and one for each degree up. */
@@ -217,14 +215,15 @@ function paint(n: Night): HTMLCanvasElement {
   c.height = 90;
   const g = c.getContext('2d')!, img = g.createImageData(c.width, 90);
   n.slots.forEach((s, x) => {
-    const need = eyeNeeds(s.sky), lightSky = skyColour(s.sun);
+    const lightSky = skyColour(s.sun);
     for (let y = 0; y < 90; y++) {
       const el = 90 - y;
       let i = 1;
       while (i < ELEVATIONS.length - 1 && ELEVATIONS[i] < el) i++;
       const f = clamp((el - ELEVATIONS[i - 1]) / (ELEVATIONS[i] - ELEVATIONS[i - 1]), 0, 1);
       const kR = s.column[i - 1] * (1 - f) + s.column[i] * f;
-      const r = kR / need, a = Math.min(0.94, 0.112 * Math.log2(1 + r * 2)) * smooth(0.12, 0.9, r) * (s.beyond ? 0.55 : 1);
+      // Hardly there below what the eye needs, and by brightness above it, so that a storm has a shape.
+      const a = 0.95 * (1 - Math.exp(-((kR / 14) ** 0.85))) * smooth(0.15, 1.1, kR / eyeNeeds(s.sky, el));
       const k = (y * c.width + x) * 4;
       img.data[k] = lightSky[0] * (1 - a) + (60 + 60 * a * a) * a;
       img.data[k + 1] = lightSky[1] * (1 - a) + 238 * a;

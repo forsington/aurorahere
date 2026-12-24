@@ -1,16 +1,17 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { cloudAt, kpAt, parseKp, parseMetNorway, type KpStep } from '../src/core/feeds.ts';
+import { cloudAt, kpAt, parseKp, parseMetNorway, type CloudStep, type KpStep } from '../src/core/feeds.ts';
 import { lights } from '../src/core/ephemeris.ts';
-import { HOUR, answer, bestWindow, nextDark, nights, outcomeOf, outlook, type Inputs } from '../src/core/outlook.ts';
+import { HIDES, HOUR, answer, bestWindow, byEye, nextDark, nights, outcomeOf, outlook, through, type Inputs, type Night } from '../src/core/outlook.ts';
 import { KpOval } from '../src/core/oval.ts';
 import { Grid, parseOvation } from '../src/core/ovation.ts';
-import { en, sv } from '../src/ui/strings.ts';
+import { en, sv, type Telling } from '../src/ui/strings.ts';
 import { json } from './helpers.ts';
 
 const T = Date.parse('2026-12-24T17:00:00Z');
 const steady = (kp: number): KpStep[] => Array.from({ length: 40 }, (_, i) => ({ t: T - 24 * HOUR + i * 3 * HOUR, kp, forecast: i > 8 }));
 const at = (lat: number, lon: number, kp: number, more: Partial<Inputs> = {}): Inputs => ({ lat, lon, now: T, live: null, kp: steady(kp), clouds: [], ...more });
+const ctx: Telling = { time: (t) => new Date(t).toISOString().slice(11, 16), night: () => 'Friday night', morning: false, past: false };
 const tell = (inp: Inputs) => answer(outlook(inp), inp.now)!;
 
 test('Kp and cloud files are read', () => {
@@ -45,14 +46,14 @@ test('outcomes', () => {
   assert.equal(outcomeOf(look, 0.9, -30, 0), 'low');
   assert.equal(outcomeOf({ ...look, top: 45 }, 0.9, -30, 0), 'high');
   assert.equal(outcomeOf({ ...look, el: 70, top: 90 }, 0.9, -30, 5), 'overhead');
-  assert.equal(outcomeOf({ ...look, kR: 0.5, margin: 0.5 }, 0.9, -30, 0), 'camera');
+  assert.equal(outcomeOf({ ...look, kR: 1.5, margin: 0.5 }, 0.9, -30, 0), 'camera');
   assert.equal(outcomeOf({ ...look, kR: 0.05, margin: 0.05 }, 0.9, -30, 0), 'none');
   assert.equal(outcomeOf(look, 0.9, -3, 0), 'light');
 });
 
 test('ordinary nights: Tromsø sees it, Umeå looks north, Rome does not', () => {
-  const tromso = tell(at(69.65, 18.96, 3)), umea = tell(at(63.83, 20.26, 4)), rome = tell(at(41.9, 12.5, 4));
-  assert.ok(tromso.chance > 0.7, `Tromsø ${tromso.chance}`);
+  const tromso = tell(at(69.65, 18.96, 4)), umea = tell(at(63.83, 20.26, 4)), rome = tell(at(41.9, 12.5, 4));
+  assert.ok(byEye(tromso) && tromso.chance > 0.5, `Tromsø ${tromso.chance}`);
   assert.ok(umea.chance > 0.5 && (umea.az < 25 || umea.az > 335), JSON.stringify(umea));
   assert.equal(rome.outcome, 'none');
   assert.ok(tell(at(63.83, 20.26, 1)).chance < umea.chance);
@@ -84,20 +85,86 @@ test('nights are in order, end at sunrise and do not overlap', () => {
   }
 });
 
+/** Cloud all through but for some hours, counted from T. */
+const cloudy = (gap: [number, number] | null, cover = 0.97) => Array.from({ length: 90 }, (_, i) => ({ t: T - 5 * HOUR + i * HOUR, cover: gap && i - 5 >= gap[0] && i - 5 <= gap[1] ? 0 : cover }));
+
+/** The same nights under another cloud forecast, without working out the aurora again. */
+const overcast = (all: Night[], clouds: CloudStep[]) =>
+  all.map((n) => ({ ...n, slots: n.slots.map((x) => { const cloud = cloudAt(clouds, x.t); return { ...x, cloud, chance: x.chance * through(cloud) }; }) }));
+
 test('cloud lowers the chance and says so', () => {
-  const clouds = Array.from({ length: 90 }, (_, i) => ({ t: T - 5 * HOUR + i * HOUR, cover: 1 }));
-  const clear = tell(at(69.65, 18.96, 4)), grey = tell(at(69.65, 18.96, 4, { clouds }));
-  assert.ok(grey.chance < 0.1 * clear.chance);
-  assert.equal(grey.cloud, 'most');
-  const say = en.answer(grey, () => '20:00', () => 'Friday night', false);
-  assert.match(say.headline, /Cloud will probably hide it tonight/);
+  const clear = tell(at(69.65, 18.96, 5)), grey = tell(at(69.65, 18.96, 5, { clouds: cloudy(null, 1) }));
+  assert.ok(grey.chance < 0.1 * clear.chance && grey.hidden && byEye(grey));
+  const say = en.answer(grey, ctx);
+  assert.equal(say.headline, 'Cloud will probably hide it tonight.');
   assert.match(say.detail, /^Behind the cloud/);
 });
 
 test('a clear gap between clouds becomes the window', () => {
-  const clouds = Array.from({ length: 90 }, (_, i) => ({ t: T - 5 * HOUR + i * HOUR, cover: i === 9 || i === 10 || i === 11 ? 0 : 1 }));
-  const n = outlook(at(69.65, 18.96, 4, { clouds }))[0], w = bestWindow(n, T)!;
+  const n = outlook(at(69.65, 18.96, 5, { clouds: cloudy([4, 6]) }))[0], w = bestWindow(n, T)!;
   assert.ok(w.from >= T + 3 * HOUR && w.to <= T + 7 * HOUR, `${new Date(w.from)} to ${new Date(w.to)}`);
+});
+
+test('bright behind cloud with a late, faint gap is told as cloud, not as a faint night', () => {
+  let spells = 0;
+  for (const [lat, lon] of [[69.65, 18.96], [63.83, 20.26]]) {
+    const plain = outlook(at(lat, lon, 4, { past: true }));
+    for (let gap = 1; gap < 16; gap++) {
+      const a = answer(overcast(plain, cloudy([gap - 1, gap + 1])), T)!, text = en.answer(a, ctx);
+      assert.ok(byEye(a), `${lat}, gap at ${gap}: ${text.headline}`);
+      assert.doesNotMatch(text.headline, /Too faint|Not from/);
+      if (a.spell !== null) { spells++; assert.match(text.detail, /A clear spell around \d\d:\d\d, when it will be faint/); }
+    }
+  }
+  assert.ok(spells > 3, `${spells} nights with a faint clear spell`);
+});
+
+test('the sentence never contradicts the strip', () => {
+  const patterns = [[], cloudy(null), cloudy(null, 0.5), cloudy(null, 0), ...[1, 4, 7, 10, 13].map((h) => cloudy([h, h + 2])), cloudy([5, 5]), cloudy([0, 6]), cloudy([9, 20])];
+  let cases = 0;
+  for (const lat of [-46, 52, 56, 60, 64, 67, 70, 78]) for (const kp of [0, 1, 2, 3, 4, 5, 6, 7, 8, 9]) {
+    const plain = outlook(at(lat, lat < 0 ? 168 : 19, kp, { past: true }));
+    for (const clouds of patterns) {
+    const all = overcast(plain, clouds), a = answer(all, T)!, slots = all[a.night].slots.filter((x) => x.t >= T && x.sun < -6);
+    const what = `lat ${lat}, Kp ${kp}, pattern ${patterns.indexOf(clouds)}: ${en.answer(a, ctx).headline}`;
+    const good = slots.filter((x) => byEye(x) && (x.cloud ?? 0) <= HIDES), bright = slots.some(byEye);
+    cases++;
+    if (good.length) assert.ok(byEye(a) && !a.hidden, `${what}, though ${good.length} slots are bright and clear`);
+    else if (bright) assert.ok(byEye(a) && a.hidden, `${what}, though it is bright behind the cloud`);
+    else assert.ok(!byEye(a), `${what}, though nothing is bright`);
+    // And every moment it points to is one the strip shows as bright and clear.
+    if (byEye(a) && !a.hidden) for (const x of slots) if (x.t >= a.from && x.t <= a.to) assert.ok(good.includes(x), `${what}, at ${ctx.time(x.t)}`);
+    if (a.hidden && byEye(a)) assert.ok(!good.length);
+    }
+  }
+  assert.equal(cases, 960);
+});
+
+test('no verdict without data for the time', () => {
+  const kp = steady(5);
+  // The forecast ended before tonight.
+  const over = tell(at(69.65, 18.96, 5, { kp: kp.filter((k) => k.t < T - 6 * HOUR) }));
+  assert.equal(over.outcome, 'unknown');
+  assert.equal(over.chance, 0);
+  assert.equal(en.answer(over, ctx).headline, 'No forecast for tonight.');
+  assert.equal(tell(at(69.65, 18.96, 5, { kp: [] })).outcome, 'unknown');
+  // A month-old map says nothing about now, however bright it was.
+  const g = parseOvation(json('noaa/ovation-storm.json')), old = new Grid(g.cells, T - 30 * 24 * HOUR, T - 30 * 24 * HOUR);
+  assert.equal(tell(at(59.33, 18.07, 5, { kp: [], live: old })).outcome, 'unknown');
+  // A fresh one with no Kp forecast speaks for its own hours only.
+  const fresh = new Grid(g.cells, T, T), o = outlook(at(59.33, 18.07, 5, { kp: [], live: fresh, now: T + HOUR / 2 }));
+  assert.ok(o[0].slots.some((x) => byEye(x)) && o[0].slots.every((x) => x.t < T + 3 * HOUR || x.outcome === 'unknown' || x.sun > -6));
+  // The third night can lie past the end.
+  const part = outlook(at(69.65, 18.96, 5, { kp: kp.filter((k) => k.t < T + 24 * HOUR) }));
+  assert.ok(part[2].slots.every((x) => x.outcome === 'unknown' || x.sun >= -6));
+});
+
+test('without a cloud forecast every chance is bound to a clear sky', () => {
+  const a = tell(at(69.65, 18.96, 5)), grey = tell(at(69.65, 18.96, 5, { clouds: cloudy(null, 0) }));
+  assert.match(en.answer(a, ctx).detail, /chance of seeing it, if the sky stays clear/);
+  assert.match(sv.answer(a, ctx).detail, /chans att få se det, om det är klart/);
+  assert.doesNotMatch(en.answer(grey, ctx).detail, /if the sky/);
+  for (const s of [en, sv]) assert.doesNotMatch(Object.values(s.answer(a, ctx)).join(' '), /\d (in|av) 10|%/);
 });
 
 test('a recorded storm answers for the moment it was recorded', () => {
@@ -106,9 +173,9 @@ test('a recorded storm answers for the moment it was recorded', () => {
   const o = outlook(inp), a = answer(o, inp.now)!;
   assert.equal(o.length, 1);
   assert.equal(o[0].slots.length, 1);
-  assert.ok(a.now && a.chance > 0.9 && a.top >= 60);
-  assert.equal(en.answer(a, String, String, false).headline, 'Look north now.');
-  assert.equal(sv.answer(a, String, String, false).headline, 'Titta mot norr nu.');
+  assert.ok(a.now && a.chance > 0.6 && a.top >= 33);
+  assert.equal(en.answer(a, ctx).headline, 'Look north now.');
+  assert.equal(sv.answer(a, ctx).headline, 'Titta mot norr nu.');
 });
 
 test('a recorded night uses its own grids and only the hours they cover', () => {
@@ -131,11 +198,11 @@ test('a step missing from the Kp list is bridged', () => {
 test('both languages fill every string and leave nothing undefined', () => {
   assert.deepEqual(Object.keys(en).sort(), Object.keys(sv).sort());
   for (const s of [en, sv]) {
-    for (const outcome of ['light', 'none', 'camera', 'low', 'high', 'overhead'] as const) {
-      for (const cloud of ['clear', 'some', 'most', null] as const) {
-        const a = { outcome, now: false, from: 1, to: 2, allNight: false, az: 340, el: 12, top: 40, chance: 0.6, cloud, moon: true, forecast: true, at: 1, night: 0, better: 1 };
-        const { headline, detail } = s.answer(a, () => '21:00', () => 'Friday night', false);
-        assert.ok(headline.endsWith('.') && !/undefined|NaN/.test(headline + detail), headline + detail);
+    for (const outcome of ['unknown', 'light', 'none', 'camera', 'low', 'high', 'overhead'] as const) for (const cloud of ['clear', 'some', null] as const) for (const flag of [true, false]) {
+      const a = { outcome, hidden: flag, spell: flag ? 3 : null, missed: flag, drowned: flag, now: !flag, from: 1, to: flag ? 2 : 9e6, az: 340, el: 12, top: 40, chance: 0.6, cloud, moon: true, at: 1, night: 0, better: flag ? 1 : null };
+      for (const morning of [true, false]) for (const past of [true, false]) {
+        const { headline, detail } = s.answer(a, { ...ctx, morning, past }), all = `${headline} ${detail}`;
+        assert.ok(headline.endsWith('.') && !/undefined|NaN|false|null|  /.test(all), all);
       }
     }
   }

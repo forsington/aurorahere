@@ -1,112 +1,110 @@
 // After `vite build`: one page for each of a few hundred places, so that a search
 // for "aurora in Tromsø tonight" can find one. The text on them is worked out by
-// the same code as the site. Nothing here is committed.
+// the same code as the site, and from pipeline/nights.json. Nothing here is committed.
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { config } from '../src/config.ts';
 import { azEl, frameAt, magneticLat } from '../src/core/geo.ts';
 import { lights } from '../src/core/ephemeris.ts';
-import { KpOval } from '../src/core/oval.ts';
-import { DARK, survey } from '../src/core/sky.ts';
+import { DAY, HOUR, choose, type P, type Seen } from './choose.ts';
 
 const root = new URL('../', import.meta.url), dist = new URL('dist/', root);
-const HOUR = 3600000, DAY = 24 * HOUR;
-interface P { name: string; ascii: string; cc: string; lat: number; lon: number }
+const chosen = choose();
+interface Row { first: Seen | null; above: number | null; five: Seen | null; nights: { all: number; high: [number, number]; low: [number, number] } | null }
+const record = JSON.parse(readFileSync(new URL('nights.json', import.meta.url), 'utf8')) as { from: number; to: number; places: Record<string, Row> };
+const unknown = [...chosen.keys()].filter((s) => !record.places[s]);
+if (unknown.length) throw new Error(`Run node pipeline/nights.ts again: nothing in nights.json for ${unknown.join(', ')}`);
 
-const file = JSON.parse(readFileSync(new URL('public/data/places.json', root), 'utf8')) as { countries: string[]; places: [string, string | 0, number, number, number, number][] };
-const all: P[] = file.places.map(([name, ascii, c, , lat, lon]) => ({ name, ascii: ascii || name, cc: file.countries[c], lat: lat / 100, lon: lon / 100 }));
-
-/** How many of the largest places to take in each country, and how near the pole they must be. */
-const TAKE: Record<string, [number, number]> = {
-  NO: [45, 58], SE: [45, 55], FI: [40, 56], IS: [15, 60], GL: [10, 60], FO: [3, 58], DK: [8, 53], EE: [6, 54], LV: [4, 53], LT: [3, 52],
-  GB: [30, 55], IE: [8, 53], CA: [45, 55], US: [40, 53], RU: [20, 56], NZ: [10, -46], AU: [5, -50], AR: [1, -40], CL: [1, -40], NL: [3, 51], DE: [6, 52], PL: [4, 51],
-};
-const EXTRA = ['Abisko', 'Kiruna', 'Jukkasjärvi', 'Björkliden', 'Riksgränsen', 'Rovaniemi', 'Saariselkä', 'Inari', 'Ivalo', 'Levi', 'Alta', 'Svolvær', 'Honningsvåg', 'Longyearbyen', 'Yellowknife', 'Whitehorse', 'Churchill', 'Fairbanks', 'Lerwick', 'Stornoway', 'Kirkwall', 'Portree', 'Vík', 'Hobart', 'Invercargill', 'Queenstown', 'Lake Tekapo', 'Stewart Island'];
-
-const chosen = new Map<string, P>();
-const slug = (p: P) => p.ascii.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');
-const keep = (p: P) => { const s = slug(p); if (s && !chosen.has(s)) chosen.set(s, p); };
-const count: Record<string, number> = {};
-for (const p of all) {
-  const rule = TAKE[p.cc];
-  if (!rule) continue;
-  const m = magneticLat(p.lat, p.lon);
-  if (rule[1] > 0 ? m < rule[1] : m > rule[1]) continue;
-  count[p.cc] = (count[p.cc] ?? 0) + 1;
-  if (count[p.cc] <= rule[0]) keep(p);
+/** Hours of the night of a date with the Sun more than 10 degrees down. */
+function darkHours(p: P, d: number): number {
+  const f = frameAt(p.lat, p.lon), noon = Date.UTC(2027, 0, 1) + d * DAY + (12 - p.lon / 15) * HOUR;
+  let n = 0;
+  for (let q = 0; q < 96; q++) if (azEl(f, lights(noon + (q * HOUR) / 4).sun).el < -10) n++;
+  return n / 4;
 }
-for (const n of EXTRA) { const p = all.find((q) => q.name === n && TAKE[q.cc]); if (p) keep(p); }
-
-interface Facts { mag: number; first: number | null; above: number | null; at3: { top: number } | null; at5: { top: number } | null; light: [number, number] | null; south: boolean }
-function facts(p: P): Facts {
-  const f = frameAt(p.lat, p.lon), night = Date.parse('2027-03-20T00:00:00Z');
-  const best = (kp: number) => {
-    let top = 0, margin = 0;
-    for (let h = 0; h < 24; h += 1.5) {
-      const sun = lights(night + h * HOUR).sun;
-      if (azEl(f, sun).el > -12) continue;
-      const l = survey(new KpOval(kp, sun), f, DARK);
-      if (l.margin > margin) { margin = l.margin; top = l.top; }
-    }
-    return { top, margin };
-  };
-  let first: number | null = null, above: number | null = null;
-  for (let kp = 0; kp <= 9; kp++) {
-    const b = best(kp);
-    if (first === null && b.margin >= 1) first = kp;
-    if (above === null && b.margin >= 1 && b.top >= 80) above = kp;
-  }
-  const three = best(3), five = best(5);
-  // Days when the Sun never sinks 9 degrees, so only the strongest aurora could show.
+/** First and last day of the season in which no night gets that dark. */
+function lightSeason(p: P): [number, number] | null {
   const bright: number[] = [];
-  for (let d = 0; d < 365; d++) {
-    const t = Date.parse('2027-01-01T00:00:00Z') + d * DAY - (p.lon / 15) * HOUR;
-    let low = 90;
-    for (let h = -1; h <= 1; h++) low = Math.min(low, azEl(f, lights(t + h * HOUR).sun).el);
-    if (low > -9) bright.push(d);
-  }
+  for (let d = 0; d < 365; d++) if (darkHours(p, d) === 0) bright.push(d);
+  if (!bright.length) return null;
   // In the south the light season runs over the new year.
-  let light: [number, number] | null = null;
-  if (bright.length && bright.length < 365) {
-    let gap = 0, from = bright[0], to = bright[bright.length - 1];
-    bright.forEach((d, i) => { const n = i ? d - bright[i - 1] : 0; if (n > gap && n > 1) { gap = n; from = d; to = bright[i - 1]; } });
-    light = [from, to];
-  }
-  return { mag: magneticLat(p.lat, p.lon), first, above, at3: three.margin >= 1 ? three : null, at5: five.margin >= 1 ? five : null, light, south: p.lat < 0 };
+  let gap = 0, from = bright[0], to = bright[bright.length - 1];
+  bright.forEach((d, i) => { const n = i ? d - bright[i - 1] : 0; if (n > gap && n > 1) { gap = n; from = d; to = bright[i - 1]; } });
+  return [from, to];
 }
 
 const esc = (s: string) => s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/"/g, '&quot;');
 const date = (d: number, loc: string) => new Intl.DateTimeFormat(loc, { day: 'numeric', month: 'long', timeZone: 'UTC' }).format(Date.UTC(2027, 0, 1) + d * DAY);
 
-function words(p: P, x: Facts, sv: boolean) {
-  const n = esc(p.name), way = sv ? (x.south ? 'söder' : 'norr') : x.south ? 'south' : 'north', out: string[] = [];
-  const high = (top: number) => (top >= 80 ? (sv ? 'rakt över dig' : 'overhead') : sv ? `omkring ${Math.max(5, Math.round(top / 5) * 5)} grader upp` : `about ${Math.max(5, Math.round(top / 5) * 5)} degrees up`);
+const names = { en: new Intl.DisplayNames(['en'], { type: 'region' }), sv: new Intl.DisplayNames(['sv'], { type: 'region' }) };
+const WAY = {
+  en: ['north', 'north-northeast', 'northeast', 'east-northeast', 'east', 'east-southeast', 'southeast', 'south-southeast', 'south', 'south-southwest', 'southwest', 'west-southwest', 'west', 'west-northwest', 'northwest', 'north-northwest'],
+  sv: ['norr', 'nordnordost', 'nordost', 'ostnordost', 'öster', 'ostsydost', 'sydost', 'sydsydost', 'söder', 'sydsydväst', 'sydväst', 'västsydväst', 'väster', 'västnordväst', 'nordväst', 'nordnordväst'],
+};
+/** Swedish says "på" an island and "i" a town, even a town whose name ends in -ö. */
+const TOWN = /^(Malmö|Växjö|Umeå|Luleå)$/, island = (n: string) => /(ö|ön|holmen)$/.test(n) && !TOWN.test(n);
+const JUNE = 171, MARCH = 78, DECEMBER = 354;
+
+function words(p: P, x: Row, sv: boolean) {
+  // Göteborg has an English name of its own; the rest are called the same in both.
+  const called = !sv && p.other === 'Gothenburg' ? p.other : p.name, land = names[sv ? 'sv' : 'en'].of(p.cc)!;
+  const n = esc(called), full = `${called}, ${p.region || land}`, south = p.lat < 0, out: string[] = [];
+  const num = (v: number) => v.toLocaleString(sv ? 'sv-SE' : 'en-GB'), fives = (v: number) => Math.max(5, Math.round(v / 5) * 5);
+  const way = (az: number) => WAY[sv ? 'sv' : 'en'][Math.round(az / 22.5) % 16];
+  const { first, above, five, nights } = x, mag = Math.abs(magneticLat(p.lat, p.lon)).toFixed(1), light = lightSeason(p);
+  const half = (h: number) => Math.round(h * 2) / 2, winter = half(darkHours(p, south ? JUNE : DECEMBER)), equinox = half(darkHours(p, MARCH));
+  const range: [string, string] = [String(record.from), String(record.to)], season = light && ([date(light[0], sv ? 'sv-SE' : 'en-GB'), date(light[1], sv ? 'sv-SE' : 'en-GB')] as const);
   if (sv) {
-    out.push(x.first === null ? `Från ${n} syns norrsken bara i de allra starkaste stormarna.`
-      : `Från ${n} kan norrsken synas ${x.first <= 1 ? 'många mörka, klara nätter' : `en mörk, klar natt från omkring Kp ${x.first}`}${x.first > 3 ? `, lågt i ${way}` : ''}.${x.above !== null ? ` Från omkring Kp ${x.above} når det rakt över dig.` : ''}`);
-    if (x.at3 && (x.above ?? 9) > 3) out.push(`En vanlig aktiv natt, Kp 3, når det ${high(x.at3.top)}.`);
-    if (x.at5 && (x.above ?? 9) > 5) out.push(`En liten storm, Kp 5, når det ${high(x.at5.top)}.`);
-    if (x.light) out.push(`Mellan ungefär ${date(x.light[0], 'sv-SE')} och ${date(x.light[1], 'sv-SE')} blir himlen för ljus.`);
-    out.push(`Platsen ligger på ungefär ${Math.abs(x.mag).toFixed(0)} graders magnetisk bredd, som avgör mer än den vanliga breddgraden.`);
-    return { title: `Norrsken i ${p.name} i natt: vart du ska titta och hur högt`, desc: `Var norrskenet syns från ${p.name} i natt: riktning, höjd, chans, moln och månljus, timme för timme.`, head: `Norrsken i ${n}`, out };
+    const at = `${island(p.name) ? 'på' : 'i'} ${n}`;
+    if (!first && Number(mag) > 70) out.push(`${n} ligger närmare den magnetiska polen än norrskenet brukar göra. Det står då i ${south ? 'norr' : 'söder'}, och enligt den här modellen blir det för svagt för ögat. En kamera kan ändå fånga det.`);
+    else if (!first) out.push(`Så långt från polen räcker inte ens Kp 9 för att norrskenet ska synas för ögat från ${n}, enligt den här modellen. En kamera kan fånga ett svagt sken lågt i ${south ? 'söder' : 'norr'}.`);
+    else {
+      out.push(first.kp <= 1 ? `Från ${n} är norrskenet starkt nog för ögat redan när Kp är lågt.` : `Från ${n} är norrskenet starkt nog för ögat från ungefär Kp ${num(first.kp)}.`);
+      if (above !== null && above <= first.kp) out.push('Då når det högt upp på himlen.');
+      else out.push(`Då står det omkring ${fives(first.el)} grader upp i ${way(first.az)}.${above !== null ? ` Från ungefär Kp ${num(above)} når det rakt över dig.` : ' Rakt över dig når det inte ens vid Kp 9.'}`);
+      if (nights) out.push(`Åren ${range[0]} till ${range[1]} var Kp så högt under ${share(nights.all, true)} mörka nätter. Bästa året var ${nights.high[0]}, med ${share(nights.high[1], false)}, och sämsta ${nights.low[0]}, med ${share(nights.low[1], false)}. Moln och månljus är inte medräknade.`);
+      if (five && first.kp < 5) out.push(`I en mindre geomagnetisk storm, Kp 5, är det starkast omkring ${fives(five.el)} grader upp i ${way(five.az)}${five.top > five.el + 10 ? ` och når ${five.top >= 80 ? 'ända upp rakt över dig' : `upp till ${fives(five.top)} grader`}` : ''}.`);
+    }
+    out.push(`Mörkt nog är det ungefär ${num(winter)} timmar per natt vid midvinter och ${num(equinox)} vid vårdagjämningen. ${season ? `Mellan ungefär ${season[0]} och ${season[1]} är himlen för ljus.` : 'Även mitt i sommaren blir det mörkt nog en stund.'}`);
+    out.push(`${n} ligger på magnetisk latitud ${num(Number(mag))} grader, vilket betyder mer än den vanliga latituden.`);
+    return { title: `Norrsken ${island(p.name) ? 'på' : 'i'} ${p.name} i natt: vart du ska titta och hur högt`, desc: desc(out), head: `Norrsken ${at}`, short: called, out };
   }
-  const which = x.south ? 'southern lights' : 'northern lights';
-  out.push(x.first === null ? `From ${n} the ${which} show only in the very strongest storms.`
-    : `From ${n} the ${which} can be seen on ${x.first <= 1 ? 'many dark, clear nights' : `a dark, clear night from about Kp ${x.first}`}${x.first > 3 ? `, low in the ${way}` : ''}.${x.above !== null ? ` From about Kp ${x.above} they reach overhead.` : ''}`);
-  if (x.at3 && (x.above ?? 9) > 3) out.push(`On an ordinary active night, Kp 3, they reach ${high(x.at3.top)}.`);
-  if (x.at5 && (x.above ?? 9) > 5) out.push(`In a minor storm, Kp 5, they reach ${high(x.at5.top)}.`);
-  if (x.light) out.push(`From about ${date(x.light[0], 'en-GB')} to ${date(x.light[1], 'en-GB')} the sky stays too light.`);
-  out.push(`The place lies at about ${Math.abs(x.mag).toFixed(0)} degrees of magnetic latitude, which matters more than the ordinary kind.`);
-  return { title: `Aurora in ${p.name} tonight: where to look and how high`, desc: `Where the ${which} will be in the sky over ${p.name} tonight: direction, height, chance, cloud and moonlight, hour by hour.`, head: `The aurora from ${n}`, out };
+  const which = south ? 'southern lights' : 'northern lights';
+  if (!first && Number(mag) > 70) out.push(`${n} lies closer to the magnetic pole than the ${which} mostly do. They then stand in the ${south ? 'north' : 'south'}, too faint for the eye by this model. A camera may still catch them.`);
+  else if (!first) out.push(`This far from the pole not even Kp 9 makes the ${which} bright enough for the eye from ${n}, by this model. A camera may catch a faint glow low in the ${south ? 'south' : 'north'}.`);
+  else {
+    out.push(first.kp <= 1 ? `From ${n} the ${which} are bright enough for the eye even when Kp is low.` : `From ${n} the ${which} are bright enough for the eye from about Kp ${num(first.kp)}.`);
+    if (above !== null && above <= first.kp) out.push('They then stand high in the sky.');
+    else out.push(`They then stand about ${fives(first.el)} degrees up in the ${way(first.az)}.${above !== null ? ` From about Kp ${num(above)} they reach overhead.` : ' Not even Kp 9 brings them overhead.'}`);
+    if (nights) out.push(`From ${range[0]} to ${range[1]} Kp was high enough on ${share(nights.all, true)} dark nights. The best year was ${nights.high[0]}, with ${share(nights.high[1], false)}, and the worst ${nights.low[0]}, with ${share(nights.low[1], false)}. Cloud and moonlight are not counted.`);
+    if (five && first.kp < 5) out.push(`In a minor geomagnetic storm, Kp 5, they are brightest about ${fives(five.el)} degrees up in the ${way(five.az)}${five.top > five.el + 10 ? `, reaching ${five.top >= 80 ? 'overhead' : `${fives(five.top)} degrees`}` : ''}.`);
+  }
+  out.push(`It is dark enough for about ${num(winter)} hours a night at midwinter and ${num(equinox)} at the ${south ? 'autumn' : 'spring'} equinox. ${season ? `From about ${season[0]} to ${season[1]} the sky stays too light.` : 'Even at midsummer it gets dark enough for a while.'}`);
+  out.push(`${n} lies at ${mag} degrees of magnetic latitude, which matters more than the ordinary kind.`);
+  return { title: `Aurora in ${full} tonight: where to look and how high`, desc: desc(out), head: `The aurora from ${esc(full)}`, short: called, out };
+
+  function share(v: number, whole: boolean): string {
+    if (v < 1) return whole ? (sv ? 'färre än en av hundra' : 'fewer than one in a hundred') : v < 0.05 ? (sv ? 'ingen' : 'none') : sv ? 'färre än en' : 'fewer than one';
+    return whole ? (sv ? `ungefär ${Math.round(v)} av hundra` : `about ${Math.round(v)} in a hundred`) : String(Math.round(v));
+  }
+}
+/** The first sentences that fit what a search engine shows. */
+function desc(out: string[]): string {
+  let d = '';
+  for (const t of out.join(' ').split(/(?<=\.) (?=[A-ZÅÄÖ])/)) { if (d && d.length + t.length > 155) break; d += (d ? ' ' : '') + t; }
+  return d.replace(/&amp;/g, '&');
 }
 
 const shell = readFileSync(new URL('index.html', dist), 'utf8');
 const site = config.siteUrl.replace(/\/$/, '');
 const urls: string[] = ['/'];
-const names = { en: new Intl.DisplayNames(['en'], { type: 'region' }), sv: new Intl.DisplayNames(['sv'], { type: 'region' }) };
 const index: Record<'en' | 'sv', Map<string, string[]>> = { en: new Map(), sv: new Map() };
 
-function page(path: string, up: string, lang: 'en' | 'sv', title: string, desc: string, facts: string, data: string, other: string | null) {
-  const alt = site && other ? `<link rel="alternate" hreflang="${lang === 'en' ? 'sv' : 'en'}" href="${site}${other}">` : '';
+/** Each page names itself and its twin in the other language. */
+const alternates = (path: string, lang: 'en' | 'sv', other: string) => (site
+  ? `<link rel="alternate" hreflang="${lang}" href="${site}${path}"><link rel="alternate" hreflang="${lang === 'en' ? 'sv' : 'en'}" href="${site}${other}">` : '');
+
+function page(path: string, up: string, lang: 'en' | 'sv', title: string, desc: string, facts: string, data: string, head: string, other: string | null) {
+  const alt = other ? alternates(path, lang, other) : '';
   const canon = site ? `<link rel="canonical" href="${site}${path}">${alt}<meta property="og:url" content="${site}${path}"><meta property="og:image" content="${site}/og.jpg">` : '';
   const html = shell
     .replace('<html lang="en">', `<html lang="${lang}" data-root="${up}" data-lang="${lang}"${data}>`)
@@ -114,6 +112,7 @@ function page(path: string, up: string, lang: 'en' | 'sv', title: string, desc: 
     .replace(/(<meta name="description" content=")[^"]*/, `$1${esc(desc)}`)
     .replace('<!--head-->', `${canon}<meta property="og:title" content="${esc(title)}"><meta property="og:description" content="${esc(desc)}">`)
     .replace('<!--facts-->', facts)
+    .replace(/(<h1 [^>]*>)[^<]*/, `$1${head}`)
     .replace(/(src|href)="\.\//g, `$1="${up}`);
   const dir = new URL('.' + path, dist);
   mkdirSync(dir, { recursive: true });
@@ -121,23 +120,38 @@ function page(path: string, up: string, lang: 'en' | 'sv', title: string, desc: 
   urls.push(path);
 }
 
+// A Swedish page for every place in Sweden, and for those abroad that Swedes travel to.
+const VISITED = ['Tromsø', 'Alta', 'Narvik', 'Bodø', 'Svolvær', 'Kirkenes', 'Rovaniemi', 'Inari', 'Levi', 'Saariselkä', 'Kilpisjärvi', 'Reykjavík', 'Akureyri', 'Longyearbyen'];
+const texts = new Set<string>();
+let same = 0;
 for (const [s, p] of chosen) {
-  const x = facts(p), swedish = p.cc === 'SE' || ['Tromsø', 'Alta', 'Rovaniemi', 'Reykjavík', 'Narvik', 'Bodø', 'Svolvær', 'Inari'].includes(p.name);
+  const x = record.places[s], swedish = p.cc === 'SE' || VISITED.includes(p.name);
+  const slug = { sv: s, en: s === 'goteborg' ? 'gothenburg' : s }, path = { sv: `/sv/platser/${slug.sv}/`, en: `/places/${slug.en}/` };
   for (const lang of swedish ? (['en', 'sv'] as const) : (['en'] as const)) {
-    const w = words(p, x, lang === 'sv'), path = lang === 'sv' ? `/sv/platser/${s}/` : `/places/${s}/`;
-    page(path, lang === 'sv' ? '../../../' : '../../', lang, w.title, w.desc,
+    const w = words(p, x, lang === 'sv');
+    if (lang === 'en') {
+      // Two places a little apart can come out the same to the last figure: the larger one keeps the page.
+      const text = w.out.join(' ').split(esc(w.short)).join('');
+      if (texts.has(text)) { same++; break; }
+      texts.add(text);
+    }
+    page(path[lang], lang === 'sv' ? '../../../' : '../../', lang, w.title, w.desc,
       `<h2>${w.head}</h2>${w.out.map((t) => `<p>${t}</p>`).join('')}`,
-      ` data-at="${p.lat},${p.lon}" data-name="${esc(p.name)}"`,
-      swedish ? (lang === 'sv' ? `/places/${s}/` : `/sv/platser/${s}/`) : null);
+      ` data-at="${p.lat},${p.lon}" data-name="${esc(w.short)}"`, w.head, swedish ? path[lang === 'sv' ? 'en' : 'sv'] : null);
     const c = names[lang].of(p.cc)!, m = index[lang];
-    m.set(c, [...(m.get(c) ?? []), `<a href="${s}/">${esc(p.name)}</a>`]);
+    m.set(c, [...(m.get(c) ?? []), `<a href="${slug[lang]}/">${esc(w.short)}</a>${p.region ? ` (${esc(p.region)})` : ''}`]);
   }
 }
 // A plain list of the places, so that every page is linked from somewhere.
-for (const [lang, path, title] of [['en', 'places/', 'Aurora tonight, by place'], ['sv', 'sv/platser/', 'Norrsken i natt, ort för ort']] as const) {
-  const body = [...index[lang]].sort((a, b) => a[0].localeCompare(b[0], lang)).map(([c, l]) => `<h2>${c}</h2><p>${l.join(', ')}</p>`).join('');
-  writeFileSync(new URL(path + 'index.html', dist), `<!doctype html><html lang="${lang}"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><link rel="icon" href="${lang === 'sv' ? '../../' : '../'}icon.svg"><title>${title}</title><style>body{margin:0 auto;padding:32px 20px 60px;max-width:46rem;background:#07090d;color:#d6dfe8;font:17px/1.7 system-ui,sans-serif}h1{color:#eef2f6;font-size:30px;line-height:1.2}h2{font-size:17px;color:#eef2f6;margin:28px 0 0}p{margin:4px 0}a{color:inherit;text-decoration-color:#56616c;text-underline-offset:3px}</style><p><a href="${lang === 'sv' ? '../../' : '../'}${lang === 'sv' ? '?lang=sv' : ''}">Aurora Here</a></p><h1>${title}</h1>${body}`);
-  urls.push('/' + path);
+const LISTS = {
+  en: { path: '/places/', up: '../', title: 'Aurora tonight, by place', desc: 'Pages for places where aurora can be seen: which Kp each one needs, where to look, and tonight’s outlook.', home: '', other: 'På svenska' },
+  sv: { path: '/sv/platser/', up: '../../', title: 'Norrsken i natt, ort för ort', desc: 'Sidor för orter där norrsken kan synas: vilket Kp som krävs, vart du ska titta och hur det ser ut i natt.', home: '?lang=sv', other: 'In English' },
+};
+for (const lang of ['en', 'sv'] as const) {
+  const l = LISTS[lang], twin = LISTS[lang === 'en' ? 'sv' : 'en'];
+  const body = [...index[lang]].sort((a, b) => a[0].localeCompare(b[0], lang)).map(([c, v]) => `<h2>${c}</h2><p>${v.join(', ')}</p>`).join('');
+  writeFileSync(new URL('.' + l.path + 'index.html', dist), `<!doctype html><html lang="${lang}"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><link rel="icon" href="${l.up}icon.svg"><title>${l.title}</title><meta name="description" content="${l.desc}">${site ? `<link rel="canonical" href="${site}${l.path}">${alternates(l.path, lang, twin.path)}` : ''}<style>body{margin:0 auto;padding:32px 20px 60px;max-width:46rem;background:#07090d;color:#d6dfe8;font:17px/1.7 system-ui,sans-serif}h1{color:#eef2f6;font-size:30px;line-height:1.2}h2{font-size:17px;color:#eef2f6;margin:28px 0 0}p{margin:4px 0}a{color:inherit;text-decoration-color:#56616c;text-underline-offset:3px}nav{display:flex;gap:20px}</style><nav><a href="${l.up}${l.home}">Aurora Here</a><a href="${l.up}${twin.path.slice(1)}" hreflang="${lang === 'en' ? 'sv' : 'en'}">${l.other}</a></nav><h1>${l.title}</h1>${body}`);
+  urls.push(l.path);
 }
 if (site) {
   writeFileSync(new URL('sitemap.xml', dist), `<?xml version="1.0" encoding="UTF-8"?><urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">${urls.map((u) => `<url><loc>${site}${u}</loc></url>`).join('')}</urlset>`);
@@ -145,4 +159,4 @@ if (site) {
 }
 // The front page keeps its place for facts empty.
 writeFileSync(new URL('index.html', dist), shell.replace('<!--facts-->', '').replace('<!--head-->', site ? `<link rel="canonical" href="${site}/"><meta property="og:image" content="${site}/og.jpg">` : ''));
-console.log(`${urls.length} pages for ${chosen.size} places${site ? ', with a sitemap' : ' (no sitemap: siteUrl is empty)'}`);
+console.log(`${urls.length} pages for ${chosen.size - same} places, ${same} left out as the same as another${site ? ', with a sitemap' : ' (no sitemap: siteUrl is empty)'}`);

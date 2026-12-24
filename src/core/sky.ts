@@ -3,7 +3,7 @@
 //
 // Brightness is in kilorayleigh (kR). One kR of the green line is about as
 // bright as a dark, moonless sky, which makes it a handy unit for both.
-import { DEG, EARTH_KM, RAD, clamp, frameAt, lookDir, shellDistance, type Frame } from './geo.ts';
+import { DEG, EARTH_KM, RAD, azEl, clamp, frameAt, lookDir, shellDistance, type Frame, type V3 } from './geo.ts';
 import { flux, type Field } from './ovation.ts';
 
 /** The glowing layer, as thin shells: height in km and share of the light. */
@@ -61,26 +61,34 @@ export function moonglow(alt: number, phase: number): number {
   return 12 * law * 10 ** (-0.4 * 0.17 * (airmass(alt) - 1)) * clamp((alt + 1) / 2, 0, 1);
 }
 
-/** The faintest glow a dark-adapted eye picks out, and a phone or camera on a long exposure. */
-export const eyeNeeds = (sky: number) => Math.max(1, 0.3 * sky);
-export const cameraNeeds = (sky: number) => Math.max(0.2, 0.04 * sky);
+/**
+ * The faintest average glow that shows to the eye, by height and by how bright
+ * the sky is. High up, 1.8 kR; low down much more, because haze, town light and
+ * trees gather at the horizon and because a thin line of light is easy to miss.
+ * The numbers are set against how often aurora is seen in Finland and against
+ * NOAA's view line: tests/calibration.test.ts holds them there.
+ */
+export const EYE_HIGH = 1.8, EYE_LOW = 15.5, EYE_FALL = 14.5;
+export const eyeNeeds = (sky: number, el = 90) =>
+  EYE_HIGH + EYE_LOW * Math.exp(-Math.max(0, el) / EYE_FALL) + 0.2 * Math.max(0, sky - DARK);
+/** The faintest that may be worth a long exposure: about as bright as a dark sky. */
+export const cameraNeeds = (sky: number) => Math.max(1, 0.12 * sky);
 
 export interface Look {
   az: number; // bearing of the brightest part
   el: number; // its height
   top: number; // how high the part you can see reaches
   kR: number;
-  margin: number; // brightness over what the eye needs, best over the sky
+  margin: number; // brightness over what the eye needs at that height, best over the sky
 }
 const AZ_STEP = 12;
 export const ELEVATIONS = [2, 4, 6, 8, 11, 15, 20, 26, 33, 41, 50, 60, 70, 80, 90];
 
 /** Look all round the sky once and report the best of it. */
 export function survey(field: Field, f: Frame, sky: number, column?: Float32Array): Look {
-  const need = eyeNeeds(sky);
   const best = { az: 0, el: 0, top: 0, kR: 0, margin: 0 };
   let sx = 0, sy = 0;
-  const rows: { el: number; az: number; kR: number }[] = [];
+  const rows: { el: number; az: number; kR: number; margin: number }[] = [];
   ELEVATIONS.forEach((el, i) => {
     let most = 0, at = 0;
     const step = el === 90 ? 360 : AZ_STEP;
@@ -90,13 +98,15 @@ export function survey(field: Field, f: Frame, sky: number, column?: Float32Arra
       if (el < 60) { sx += k * k * Math.cos(az * RAD); sy += k * k * Math.sin(az * RAD); }
     }
     if (column) column[i] = most;
-    rows.push({ el, az: at, kR: most });
-    if (most > best.kR) { best.kR = most; best.el = el; best.az = at; }
+    const margin = most / eyeNeeds(sky, el);
+    rows.push({ el, az: at, kR: most, margin });
+    best.margin = Math.max(best.margin, margin);
   });
-  for (const r of rows) if (r.kR >= Math.min(need, best.kR * 0.5)) best.top = r.el;
+  // The brightest part, of what can be seen if anything can.
+  for (const r of rows) if (r.kR > best.kR && (best.margin < 1 || r.margin >= 1)) { best.kR = r.kR; best.el = r.el; best.az = r.az; }
+  for (const r of rows) if (best.margin >= 1 ? r.margin >= 1 : r.kR >= best.kR * 0.5) best.top = r.el;
   // The brightest cell alone jumps about: use the balance point of the light.
   if (best.el < 60) best.az = (Math.atan2(sy, sx) * DEG + 360) % 360;
-  best.margin = best.kR / need;
   return best;
 }
 
@@ -111,24 +121,27 @@ export function noaaViewLine(field: Field, lon: number, north: boolean): number 
   const lat = at - (max / 20 + 3); // Case et al. 2016, equation 2
   return north ? lat : -lat;
 }
-/** The same limit from the geometry here: a dark sky, looking low towards the pole. */
-export function viewLimit(field: Field, lon: number, north: boolean, needs = eyeNeeds(DARK)): number | null {
+/** The same limit from the geometry here: how far away the eye can see it, as dark as it is there now. */
+export function viewLimit(field: Field, lon: number, north: boolean, sun: V3): number | null {
   const s = north ? 1 : -1, poleward = north ? 0 : 180;
   let start = 0, max = 0;
   for (let a = 40; a < 88; a++) {
     const v = field.at(s * a, lon);
     if (v > max) { max = v; start = a; }
   }
-  if (flux(max) * KR_PER_FLUX < needs * 0.5) return null;
+  if (flux(max) * KR_PER_FLUX < EYE_HIGH * 0.5) return null;
   let last: number | null = null;
   for (let a = start; a > 25; a -= 0.5) {
-    const f = frameAt(s * a, lon);
+    const f = frameAt(s * a, lon), high = azEl(f, sun).el;
     let seen = false;
-    for (const el of [5, 8, 13, 90]) {
-      for (const off of el === 90 ? [0] : [-40, 0, 40]) {
-        if (glow(field, f, poleward + off, el) >= needs) { seen = true; break; }
+    if (high < -6) {
+      const sky = skyglow(high, -90, 180);
+      for (const el of [8, 13, 20, 30, 45, 90]) {
+        for (const off of el === 90 ? [0] : [-40, 0, 40]) {
+          if (glow(field, f, poleward + off, el) >= eyeNeeds(sky, el)) { seen = true; break; }
+        }
+        if (seen) break;
       }
-      if (seen) break;
     }
     if (seen) last = s * a;
     else if (last !== null) break;

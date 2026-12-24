@@ -1,8 +1,8 @@
 import { base } from '../data.ts';
 
 // Place names from GeoNames, loaded when the field is first used.
-export interface Place { name: string; cc: string; lat: number; lon: number; tz: string }
-interface File { zones: string[]; countries: string[]; places: [string, string | 0, number, number, number, number][] }
+export interface Place { name: string; cc: string; lat: number; lon: number; tz: string; region?: string }
+interface File { zones: string[]; countries: string[]; regions: string[]; places: [string, string | 0, number, number, number, number, number?][] }
 
 let data: Promise<{ file: File; keys: string[] }> | null = null;
 export const fold = (s: string) =>
@@ -16,8 +16,8 @@ export function loadPlaces(): Promise<{ file: File; keys: string[] }> {
   return data;
 }
 const toPlace = (f: File, i: number): Place => {
-  const [name, , c, z, lat, lon] = f.places[i];
-  return { name, cc: f.countries[c], tz: f.zones[z], lat: lat / 100, lon: lon / 100 };
+  const [name, , c, z, lat, lon, r] = f.places[i];
+  return { name, cc: f.countries[c], tz: f.zones[z], lat: lat / 100, lon: lon / 100, ...(r !== undefined && { region: f.regions[r] }) };
 };
 
 /** Largest places first: those that start with the words, then those that contain them. */
@@ -41,4 +41,10 @@ export async function nearest(lat: number, lon: number): Promise<{ place: Place;
     if (d < low) { low = d; best = i; }
   });
   return { place: toPlace(file, best), km: Math.sqrt(low) * 111.2 };
+}
+
+/** Does the list have a place of this name about here? */
+export async function isCalled(name: string, lat: number, lon: number): Promise<boolean> {
+  const { file, keys } = await loadPlaces(), q = fold(name.trim()), c = Math.cos((lat * Math.PI) / 180);
+  return keys.some((k, i) => k.split('|').includes(q) && Math.hypot(file.places[i][4] / 100 - lat, (file.places[i][5] / 100 - lon) * c) < 0.4);
 }

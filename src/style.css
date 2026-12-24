@@ -39,11 +39,13 @@ svg { width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-width:
 #found { position: absolute; top: calc(100% + 8px); left: -12px; z-index: 5; margin: 0; padding: 6px; list-style: none; width: min(380px, calc(100vw - 2 * var(--edge) + 12px)); background: var(--panel); border-radius: 10px; }
 #found li { display: flex; justify-content: space-between; gap: 16px; padding: 9px 10px; border-radius: 6px; cursor: pointer; font-size: 16px; }
 #found li span { color: var(--faint); white-space: nowrap; }
+#found li.none { cursor: default; color: var(--soft); }
 #found li[aria-selected="true"] { background: rgba(220, 230, 240, .10); }
-h1 { margin: 12px 0 0; font-size: clamp(25px, 3vw, 38px); line-height: 1.14; font-weight: 560; letter-spacing: -.018em; text-wrap: balance; }
+.heard { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); margin: 0; }
+#headline { margin: 12px 0 0; font-size: clamp(25px, 3vw, 38px); line-height: 1.14; font-weight: 560; letter-spacing: -.018em; text-wrap: balance; }
 #detail { margin: 9px 0 0; font-size: 17px; line-height: 1.42; color: var(--soft); max-width: 46ch; text-wrap: pretty; }
-h1:empty, #detail:empty { display: none; }
-#tour { display: inline-block; margin-top: 10px; font-size: 15px; color: var(--soft); }
+#headline:empty, #detail:empty { display: none; }
+#more, #tour { pointer-events: auto; display: block; width: fit-content; margin-top: 10px; font-size: 15px; color: var(--soft); }
 
 #tools { position: absolute; top: max(var(--edge), env(safe-area-inset-top)); right: calc(var(--edge) - 8px); display: flex; align-items: center; gap: 2px; }
 .icon { width: 38px; height: 38px; display: grid; place-items: center; color: var(--soft); border-radius: 50%; }
@@ -58,6 +60,8 @@ h1:empty, #detail:empty { display: none; }
 
 #stamp { position: absolute; margin: 0; left: var(--edge); bottom: calc(var(--edge) + env(safe-area-inset-bottom)); font-size: 14px; color: var(--soft); pointer-events: none; }
 body.nights #stamp { bottom: calc(196px + env(safe-area-inset-bottom)); }
+#drawn { position: absolute; right: var(--edge); bottom: calc(172px + env(safe-area-inset-bottom)); z-index: 1; font-size: 13px; color: var(--faint); }
+#drawn:hover { color: var(--ink); }
 body.nights main::before { content: ''; position: absolute; inset: auto 0 0; height: 246px; background: linear-gradient(transparent, rgba(6, 8, 12, .30) 28%, rgba(6, 8, 12, .86) 62%); pointer-events: none; }
 #strip { position: absolute; left: var(--edge); bottom: max(18px, env(safe-area-inset-bottom)); width: calc(100% - 2 * var(--edge)); height: 172px; touch-action: none; cursor: ew-resize; visibility: hidden; }
 body.nights #strip { visibility: visible; }
@@ -69,8 +73,8 @@ dialog h2 { font-size: 21px; font-weight: 560; letter-spacing: -.01em; margin: 0
 dialog h3 { font-size: 15px; font-weight: 600; margin: 24px 0 6px; }
 dialog p, dialog li { font-size: 15px; line-height: 1.5; color: var(--soft); margin: 0 0 8px; }
 dialog ul { margin: 0; padding: 0; list-style: none; }
-dialog a, #tour { text-decoration: underline; text-decoration-color: var(--line); text-underline-offset: 3px; color: inherit; }
-dialog a:hover, #tour:hover { text-decoration-color: currentColor; color: var(--ink); }
+dialog a, #tour, #more { text-decoration: underline; text-decoration-color: var(--line); text-underline-offset: 3px; color: inherit; }
+dialog a:hover, #tour:hover, #more:hover { text-decoration-color: currentColor; color: var(--ink); }
 .age { display: grid; grid-template-columns: auto 1fr auto; gap: 6px 14px; align-items: center; font-size: 14px; color: var(--soft); margin: 4px 0 10px; }
 .age i { height: 2px; background: var(--line); position: relative; border-radius: 1px; }
 .age i b { position: absolute; top: -3px; width: 8px; height: 8px; margin-left: -4px; border-radius: 50%; background: var(--ink); }
@@ -91,13 +95,14 @@ dialog a:hover, #tour:hover { text-decoration-color: currentColor; color: var(--
   #sight { margin-right: auto; }
   #sight button { padding: 10px 8px; }
   #detail { font-size: 15.5px; }
-  h1 { margin-top: 6px; }
+  #headline { margin-top: 6px; }
   #place { font-size: 17px; }
   #strip { height: 157px; }
+  #drawn { bottom: calc(178px + env(safe-area-inset-bottom)); }
   body.nights #stamp { bottom: calc(172px + env(safe-area-inset-bottom)); }
 }
 @media (max-height: 560px) {
   #strip { height: 130px; }
-  h1 { font-size: 22px; margin-top: 4px; }
+  #headline { font-size: 22px; margin-top: 4px; }
   #detail { font-size: 14px; margin-top: 4px; }
 }

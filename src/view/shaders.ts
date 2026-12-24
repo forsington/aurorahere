@@ -1,4 +1,4 @@
-import { EXTINCTION } from '../core/sky.ts';
+import { DARK, EXTINCTION, EYE_FALL, EYE_HIGH, EYE_LOW } from '../core/sky.ts';
 import { CAMERA, f } from './common.ts';
 
 const PROJECT = `
@@ -53,16 +53,18 @@ float noise2(vec2 p) {
 // The green line at 557.7 nm and the red one at 630 nm, pulled into what a screen can show.
 const vec3 GREEN = vec3(0.30, 1.0, 0.50), RED = vec3(1.0, 0.16, 0.26);
 
-vec3 aurora(vec2 kR) {
+vec3 aurora(vec2 kR, float el) {
   // A long exposure shows both colours.
   float g = 1.0 - exp(-pow(kR.x * uExposure, 0.92)), r = 1.0 - exp(-pow(kR.y * uExposure * 1.5, 0.92));
   vec3 photo = 1.0 - (1.0 - GREEN * g) * (1.0 - RED * r * 0.8);
   photo += vec3(0.55, 0.0, 0.40) * smoothstep(0.80, 1.0, g) * 0.85;
   // A dark-adapted eye sees faint glow as grey, green only when it is strong,
   // and hardly ever red.
-  float need = max(1.0, 0.3 * uSkyGlow);
+  // Low down it takes more, as in eyeNeeds() in core/sky.ts. That rule is for
+  // averages; folds are brighter than their average, so here it is milder.
+  float need = ${f(EYE_HIGH)} + ${f(EYE_LOW * 0.4)} * exp(-max(el, 0.0) / ${f(EYE_FALL)}) + 0.2 * max(0.0, uSkyGlow - ${f(DARK)});
   float x = kR.x / need;
-  float seen = kR.x * smoothstep(0.05, 1.6, x);
+  float seen = kR.x * smoothstep(-0.2, 2.2, x);
   float e = 1.0 - exp(-pow(seen * 0.034, 0.86));
   vec3 tint = mix(vec3(0.72, 0.86, 0.80), GREEN, smoothstep(3.0, 45.0, kR.x) * 0.66);
   vec3 eye = tint * e * 0.90 + vec3(0.27, 0.0, 0.19) * smoothstep(0.80, 1.0, e);
@@ -147,8 +149,10 @@ void main() {
 
   vec2 kR = texture(uAurora, gl_FragCoord.xy / uSize).rg;
   if (uPack > 0.5) kR = kR * kR * 400.0;
+  // Seen edge-on past the rim of the globe the layer is many times thicker, and the red at its top would be a rim of its own.
+  kR = mix(vec2(kR.x / (1.0 + kR.x / 130.0), kR.y * 0.35), kR, smoothstep(0.1, 0.45, uGround));
   float drowned = mix(1.0, 1.0 - smoothstep(20.0, 3000.0, uSkyGlow), uGround);
-  vec3 glow = aurora(kR) * drowned; // strong twilight drowns it
+  vec3 glow = aurora(kR, el) * drowned; // strong twilight drowns it
 
   vec3 col = vec3(0.0);
   float standing = smoothstep(0.55, 1.0, uGround);
@@ -204,6 +208,7 @@ uniform float uGround;
 uniform float uDpr;
 uniform highp sampler2D uAurora;
 uniform float uPack;
+uniform vec4 uText[2];   // boxes of words and buttons, in CSS pixels: left, top, right, bottom
 out vec4 vColour;
 ${PROJECT}
 void main() {
@@ -224,6 +229,9 @@ void main() {
   float fade = mix(smoothstep(5.6, 4.2, mag) * 0.8, clamp((limit - mag) * 0.9, 0.0, 1.0) * (1.0 - 0.6 * uCloud), uGround);
   gl_PointSize = clamp(1.25 + 1.75 * pow(light, 0.30), 1.3, 4.2) * uDpr;
   float a = clamp(1.25 * pow(light, 0.20), 0.0, 1.0) * fade;
+  // No specks in the middle of a word.
+  vec2 at = vec2(gl_Position.x + 1.0, 1.0 - gl_Position.y) * 0.5 * uSize / uDpr;
+  for (int i = 0; i < 2; i++) { vec2 o = max(uText[i].xy - at, at - uText[i].zw); a *= smoothstep(0.0, 14.0, max(o.x, o.y)); }
   float warm = clamp(aMagTint.y, -0.2, 1.6);
   vec3 tint = mix(vec3(0.80, 0.88, 1.0), vec3(1.0, 0.84, 0.68), clamp(warm / 1.5 + 0.1, 0.0, 1.0));
   vColour = vec4(tint, a);
@@ -259,7 +267,7 @@ void main() {
   if (uKind == 1.0) {
     a *= (1.0 - day) * aSize;
     gl_PointSize = (0.9 + 1.1 * aSize) * uDpr;
-  }
+  } else a *= aSize;
   if (facing <= 0.0) gl_Position = vec4(2.0, 2.0, 2.0, 1.0);
   vColour = vec4(uInk.rgb, a);
 }`;

@@ -18,6 +18,7 @@ export interface Scene {
   moonNorth: V3;
   spill: number; // kR of aurora that lights the ground
   time: number; // seconds, for the slow movement of the sheets
+  text: number[]; // two boxes that stars keep out of: left, top, right, bottom in CSS pixels
   structure: number; // 1 draws sheets and rays, 0 the plain average
 }
 
@@ -191,7 +192,9 @@ export class Renderer {
     this.counts.limit = [];
     for (const r of runs) {
       this.counts.limit.push([data.length / 4, r.length]);
-      for (const [lat, lon] of r) data.push(...vec(lat, lon), 1);
+      // It fades out where the sky gets too light, unless it runs all the way round.
+      const loop = Math.abs(Math.abs(r[0][1] - r[r.length - 1][1]) - 360) < 1e-6 && Math.abs(r[0][0] - r[r.length - 1][0]) < 1;
+      r.forEach(([lat, lon], i) => data.push(...vec(lat, lon), loop ? 1 : smooth(0, 9, Math.min(i, r.length - 1 - i))));
     }
     gl.bindVertexArray(this.vao.limit);
     gl.bindBuffer(gl.ARRAY_BUFFER, this.limitBuffer);
@@ -350,6 +353,7 @@ export class Renderer {
     this.use(this.star, s, box);
     gl.uniformMatrix3fv(this.star.u.uStars, false, turn);
     gl.uniform1i(this.star.u.uAurora, 0);
+    gl.uniform4fv(this.star.u['uText[0]'], s.text);
     gl.uniform1f(this.star.u.uPack, this.pack ? 1 : 0);
     gl.bindVertexArray(this.vao.stars);
     gl.drawArrays(gl.POINTS, 0, this.counts.stars);
