@@ -43,7 +43,7 @@ The checks that came out worse:
 - The light of the whole sky was also added up at ten other places and nights, with a reviewer's script. Eight came out at 92 to 105% of the model, Berlin in the storm at 89% and Fairbanks on a quiet night at 119%.
 - At Kp 1 the fitted oval ends at 61.8 degrees, where NOAA says 64. In every group of Kp the fitted value is below NOAA's mean, by 8 to 16%.
 - On eleven of NOAA's maps from the morning of 24 December 2026, the northern aurora held 13 to 99 GW. The Kp model gave 21 to 52 GW for the same hours. Kp is a three-hour figure and misses single bursts and lulls.
-- Edge drops one frame of about 150 ms in each run, when the sky first appears.
+- A reviewer's timing in Edge found one frame of 140 to 164 ms in every run. The project's own runs did not show it: the longest was 28 ms.
 
 ## When it says "look"
 
