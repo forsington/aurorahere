@@ -1,5 +1,5 @@
 import { Grid } from './core/ovation.ts';
-import { answer, fieldAt, outlook, type Answer, type Inputs, type Night } from './core/outlook.ts';
+import { HOUR, answer, fieldAt, outlook, type Answer, type Inputs, type Night } from './core/outlook.ts';
 import { viewLimit } from './core/sky.ts';
 import type { CloudStep, KpStep } from './core/feeds.ts';
 
@@ -27,7 +27,7 @@ self.onmessage = (e: MessageEvent<Ask>) => {
   let reply: Reply;
   if (a.kind === 'outlook') {
     const nights = outlook(inp);
-    reply = { id: a.id, kind: 'outlook', nights, answer: answer(nights, a.past && nights.length ? nights[0].start : a.now) };
+    reply = { id: a.id, kind: 'outlook', nights, answer: answer(nights, (a.past || a.frames.length) && nights.length ? nights[0].start - HOUR : a.now) };
   } else {
     const field = fieldAt(inp, a.now), runs: [number, number][][] = [];
     for (const north of [true, false]) {

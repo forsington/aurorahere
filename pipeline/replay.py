@@ -59,7 +59,7 @@ def pack(name: str, frames, kp, source: str):
     meta = {"source": source, "frames": [[f[0], f[1]] for f in frames], "kp": kp}
     (folder / f"{name}.json").write_text(json.dumps(meta, separators=(",", ":")))
     t0, t1 = frames[0][0], frames[-1][0]
-    top = max(k for t, k in kp if t0 - 3 * 3600000 < t <= t1)
+    top = max(k for t, k in kp if t0 - 6 * 3600000 < t <= t1)  # NOAA's list can miss a step
     print(f"{name}: {len(frames)} grids, Kp {top}, {(folder / f'{name}.png').stat().st_size / 1000:.0f} kB")
     return {"id": name, "date": dt.datetime.fromtimestamp(t0 / 1000, UTC).strftime("%Y-%m-%d"), "kp": round(top, 1), "frames": len(frames)}
 
@@ -83,7 +83,7 @@ def main() -> None:
         if len(frames) < 3:
             sys.exit(f"only {len(frames)} grids recorded for {name}")
         last = [p for p in sorted((ROOT / "fixtures" / "recorded").glob("*/noaa-planetary-k-index-forecast.json.gz"))][-1]
-        kp = [[ms(r["time_tag"] + "Z"), r["kp"]] for r in json.loads(gzip.decompress(last.read_bytes())) if r["observed"] == "observed"]
+        kp = [[ms(r["time_tag"] + "Z"), r["kp"]] for r in json.loads(gzip.decompress(last.read_bytes())) if r["observed"] != "predicted"]
         index.append(pack(name, frames, kp, "NOAA SWPC, recorded live by pipeline/record.mjs"))
     (OUT / "replay" / "index.json").write_text(json.dumps(index))
 

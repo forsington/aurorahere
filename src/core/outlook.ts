@@ -140,7 +140,7 @@ export function outlook(inp: Inputs): Night[] {
     const first = inp.frames[0].validAt, last = inp.frames[inp.frames.length - 1].validAt;
     spans = spans
       .map((s) => ({ start: Math.max(s.start, first), end: Math.min(s.end, last) }))
-      .filter((s) => s.end - s.start >= HOUR || first === last)
+      .filter((s) => s.end - s.start >= 2 * STEP || first === last)
       .slice(0, first === last ? 1 : 3);
     if (first === last) spans = [{ start: first, end: first }];
   } else if (inp.past) spans = spans.slice(0, 1);

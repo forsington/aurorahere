@@ -36,6 +36,7 @@ const state = {
   cloudsFailed: false,
   replay: null as (Replay & { grids: Grid[] }) | null,
   nights: [] as Night[],
+  told: false,
   answer: null as Answer | null,
   limit: [] as [number, number][][],
   eye: 1,
@@ -78,7 +79,7 @@ function say() {
   const a = state.answer, on = !!state.place;
   document.body.classList.toggle('start', !on && !state.replay);
   document.body.classList.toggle('nights', on && state.nights.length > 0 && state.nights[0].slots.length > 1);
-  const said = on && a ? s.answer(a, roundTime, nightName, a.night === 0 && morning()) : on && state.live && !known() ? { ...s.down } : { headline: '', detail: '' };
+  const said = on && a ? s.answer(a, roundTime, nightName, a.night === 0 && morning()) : on && state.live && !known() ? { ...s.down } : on && state.told ? { ...s.daylight } : { headline: '', detail: '' };
   if (a?.outcome === 'light' && on) {
     const d = nextDark(state.place!.lat, state.place!.lon, state.t);
     if (d) said.detail = s.darkFrom(fmt({ day: 'numeric', month: 'long' }).format(d));
@@ -133,6 +134,7 @@ worker.onmessage = (e: MessageEvent<Reply>) => {
     renderer?.setLimit(r.runs);
   } else {
     state.nights = r.nights;
+    state.told = true;
     state.answer = r.answer;
     if (jump && r.answer) {
       jump = false;
@@ -170,6 +172,7 @@ async function go(p: Place, quiet = false) {
   state.clouds = [];
   state.cloudsFailed = false;
   state.nights = [];
+  state.told = false;
   state.answer = null;
   jump = true;
   input.value = p.name;
@@ -559,6 +562,7 @@ async function replay(id: string | null) {
   state.follow = !id;
   state.t = clock();
   state.nights = [];
+  state.told = false;
   state.answer = null;
   say();
   changed();
