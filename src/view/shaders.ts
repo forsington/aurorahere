@@ -135,6 +135,8 @@ void main() {
   float disc = r0 * r0 * b * b - uAlt * (2.0 + uAlt);
   float tGround = 1e9;
   if (b < 0.0 && disc > 0.0) tGround = -r0 * b - sqrt(disc);
+  // On the ground the curve of the Earth is below what 32 bits resolve: use the flat horizon.
+  if (uGround > 0.999) tGround = b < 0.0 ? 1e-6 : 1e9;
   float el = degrees(asin(clamp(b, -1.0, 1.0)));
 
   vec3 col = vec3(0.0);

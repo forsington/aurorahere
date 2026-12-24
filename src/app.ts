@@ -6,7 +6,7 @@ import { azEl, clamp, frameAt, norm, add, scale } from './core/geo.ts';
 import { lights, moonFrom, starMatrix } from './core/ephemeris.ts';
 import { cloudAt, type CloudStep } from './core/feeds.ts';
 import { Grid, type Field } from './core/ovation.ts';
-import { HOUR, MIN, fieldAt, type Answer, type Night } from './core/outlook.ts';
+import { HOUR, MIN, fieldAt, nextDark, type Answer, type Night } from './core/outlook.ts';
 import { moonglow, skyglow } from './core/sky.ts';
 import { groundAt, view, type Pose, type View } from './view/camera.ts';
 import { Renderer } from './view/renderer.ts';
@@ -79,7 +79,10 @@ function say() {
   document.body.classList.toggle('start', !on && !state.replay);
   document.body.classList.toggle('nights', on && state.nights.length > 0 && state.nights[0].slots.length > 1);
   const said = on && a ? s.answer(a, roundTime, nightName, a.night === 0 && morning()) : on && state.live && !known() ? { ...s.down } : { headline: '', detail: '' };
-  if (on && a && !state.replay) {
+  if (a?.outcome === 'light' && on) {
+    const d = nextDark(state.place!.lat, state.place!.lon, state.t);
+    if (d) said.detail = s.darkFrom(fmt({ day: 'numeric', month: 'long' }).format(d));
+  } else if (on && a && !state.replay) {
     const gaps = [!state.live?.kp.length && s.noKp, state.cloudsFailed && s.noCloud].filter(Boolean);
     said.detail = [said.detail, ...gaps].filter(Boolean).join(' ');
   }

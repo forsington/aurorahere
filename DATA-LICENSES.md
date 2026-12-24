@@ -17,5 +17,5 @@ The code is MIT. The data below keeps its own terms. All of it allows commercial
 ## What was left out, and why
 
 - **Yale Bright Star Catalogue.** It is often called public domain. [HEASARC](https://heasarc.gsfc.nasa.gov/W3Browse/catalog/bsc5p.html), which hosts it, says it cannot clear commercial use and that Yale may still hold the copyright.
-- **Hipparcos and Gaia.** Their licence does not allow commercial use.
+- **Gaia.** [CC BY-NC 3.0 IGO](https://www.cosmos.esa.int/web/gaia-users/license), so not for commercial use.
 - **Open-Meteo.** Its [free tier](https://open-meteo.com/en/terms) counts any site with advertising or subscriptions as commercial and forbids it. MET Norway has no such rule, so it is the default. The provider is one small object in `src/data.ts`.

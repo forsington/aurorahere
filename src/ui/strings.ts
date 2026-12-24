@@ -34,6 +34,7 @@ export interface Strings {
   replays: string;
   backToLive: string;
   replayName(date: string, kp: number): string;
+  darkFrom(date: string): string;
   noGrid: string;
   noKp: string;
   noCloud: string;
@@ -83,6 +84,7 @@ export const en: Strings = {
   replays: 'Past nights',
   backToLive: 'Back to tonight',
   replayName: (d, kp) => `${d}, Kp ${kp}`,
+  darkFrom: (d) => `Dark enough again from about ${d}.`,
   noGrid: 'NOAA’s live map is not answering, so this is drawn from the Kp forecast.',
   noKp: 'NOAA’s forecast is not answering. The nights ahead assume an ordinary Kp of 2.',
   noCloud: 'No cloud forecast right now.',
@@ -158,6 +160,7 @@ export const sv: Strings = {
   replays: 'Tidigare nätter',
   backToLive: 'Tillbaka till i natt',
   replayName: (d, kp) => `${d}, Kp ${String(kp).replace('.', ',')}`,
+  darkFrom: (d) => `Mörkt nog igen från omkring ${d}.`,
   noGrid: 'NOAA:s karta svarar inte, så bilden bygger på Kp-prognosen.',
   noKp: 'NOAA:s prognos svarar inte. Nätterna framåt räknar med ett vanligt Kp på 2.',
   noCloud: 'Ingen molnprognos just nu.',

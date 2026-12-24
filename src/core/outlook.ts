@@ -100,6 +100,17 @@ export function slotAt(inp: Inputs, f: Frame, t: number): Slot {
 
 const sunAltitude = (f: Frame, t: number) => azEl(f, lights(t).sun).el;
 
+/** The first coming day whose midnight is dark enough for aurora, in the light season. */
+export function nextDark(lat: number, lon: number, now: number): number | null {
+  const f = frameAt(lat, lon);
+  const day = 24 * HOUR, midnight = Math.floor(now / day) * day - (lon / 15) * HOUR;
+  for (let d = 1; d < 200; d++) {
+    const t = midnight + d * day;
+    if (Math.min(sunAltitude(f, t), sunAltitude(f, t - HOUR / 2), sunAltitude(f, t + HOUR / 2)) < -9) return t;
+  }
+  return null;
+}
+
 /** Nights as sunset to sunrise. In polar night, noon to noon. */
 export function nights(lat: number, lon: number, now: number, count = 3): { start: number; end: number }[] {
   const f = frameAt(lat, lon);

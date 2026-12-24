@@ -7,7 +7,8 @@ import { chromium } from 'playwright-core';
 import { preview } from 'vite';
 
 const fixture = (n) => gunzipSync(readFileSync(new URL(`../fixtures/${n}.gz`, import.meta.url))).toString();
-const server = await preview({ preview: { port: 5313, strictPort: true }, logLevel: 'error' });
+const server = await preview({ preview: { port: 5313, strictPort: false }, logLevel: 'error' });
+const home = server.resolvedUrls.local[0].replace(/\/$/, '');
 const args = ['--use-angle=metal', '--enable-gpu', '--ignore-gpu-blocklist'];
 const browser = await chromium.launch({ channel: 'msedge', args }).catch(() => chromium.launch({ channel: 'chrome', args }));
 mkdirSync('shots', { recursive: true });
@@ -30,7 +31,7 @@ async function visit(name, { path = '/', grid, kp, time, phone = false, act, exp
     return send(r, '[{"bt":12,"bz_gsm":-4,"time_tag":""}]');
   });
   await page.route('https://api.met.no/**', (r) => (cloud ? send(r, fixture(cloud)) : r.fulfill({ status: 503, headers: { 'access-control-allow-origin': '*' } })));
-  await page.goto('http://localhost:5313' + path);
+  await page.goto(home + path);
   await page.waitForTimeout(6500);
   if (act) { await act(page); await page.waitForTimeout(3400); }
   const shot = await page.screenshot({ path: `shots/smoke-${name}.png` });

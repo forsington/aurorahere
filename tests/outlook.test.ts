@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { cloudAt, kpAt, parseKp, parseMetNorway, type KpStep } from '../src/core/feeds.ts';
 import { lights } from '../src/core/ephemeris.ts';
-import { HOUR, answer, bestWindow, nights, outcomeOf, outlook, type Inputs } from '../src/core/outlook.ts';
+import { HOUR, answer, bestWindow, nextDark, nights, outcomeOf, outlook, type Inputs } from '../src/core/outlook.ts';
 import { KpOval } from '../src/core/oval.ts';
 import { Grid, parseOvation } from '../src/core/ovation.ts';
 import { en, sv } from '../src/ui/strings.ts';
@@ -66,6 +66,8 @@ test('south of the equator it is the southern oval, in the south', () => {
 test('the midnight sun hides it, and polar night has a night all the same', () => {
   const june = Date.parse('2026-06-21T12:00:00Z');
   assert.equal(tell(at(69.65, 18.96, 5, { now: june })).outcome, 'light');
+  const back = new Date(nextDark(63.83, 20.26, june)!);
+  assert.ok(back.getUTCMonth() === 7 && back.getUTCDate() < 10, `dark again in Umeå ${back.toISOString()}`);
   const polar = nights(78.2, 15.6, T);
   assert.equal(polar.length, 3);
   assert.ok(polar[0].end - polar[0].start > 23 * HOUR);
