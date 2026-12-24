@@ -176,8 +176,8 @@ await visit('map-6-hours-old-globe', { ...at('2026-12-24T11:30:00Z'), then: asyn
 await visit('all-a-month-old', { ...at('2027-01-25T20:00:00Z'), path: '/?at=69.65,18.96', expect: /^NOAA’s data is out of date.*from 24 December 2026/, then: async (p) => {
   check(!(await p.evaluate(() => document.body.classList.contains('nights'))), 'all-a-month-old: no strip is drawn');
   await p.click('#about');
-  const text = await p.textContent('#infotext');
-  check(!/-\d/.test(text) && /ended \d+ \w+ 202\d/.test(text), `all-a-month-old: the panel gives dates, not negative ages: "${text.replace(/\s+/g, ' ').slice(40, 330)}"`);
+  const text = await p.textContent('#infotext .age');
+  check(!/-\d/.test(text) && /ended \d+ \w+ 202\d/.test(text), `all-a-month-old: the panel gives dates, not negative ages: "${text.replace(/\s+/g, ' ')}"`);
 } });
 await visit('all-a-month-old-globe', { ...at('2027-01-25T20:00:00Z'), expect: /^NOAA’s data is out of date/, then: async (p) => check((await p.textContent('#stamp')) === '', 'all-a-month-old-globe: no moment is claimed') });
 
