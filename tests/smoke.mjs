@@ -138,7 +138,11 @@ await visit('globe-active', active);
 await visit('globe-storm-phone', { ...storm, phone: true });
 await visit('sky-quiet-london', { ...quiet, path: '/?at=51.51,-0.13&name=London', expect: /^(Not from here|Probably too faint for the eye) tonight/ });
 await visit('sky-active-umea', { ...active, path: '/?at=63.83,20.26', expect: /^Cloud will probably hide it/ });
-await visit('sky-storm-stockholm', { ...storm, path: '/?at=59.33,18.07&name=Stockholm', expect: /^Look (north|up) .*chance of seeing it, if the sky stays clear/ });
+await visit('sky-storm-stockholm', { ...storm, path: '/?at=59.33,18.07&name=Stockholm', expect: /^Look (north|up) .*chance of seeing it, if the sky stays clear/ , then: async (p) => {
+  await p.click('#drawn');
+  await p.waitForTimeout(800);
+  check(await p.evaluate(() => { const b = document.querySelector('#curtains').getBoundingClientRect(); return b.height > 0 && b.top >= 0 && b.bottom <= innerHeight; }), 'sky-storm-stockholm: the label about the shapes opens the panel at that sentence');
+} });
 await visit('average-umea', { ...storm, path: '/?at=63.83,20.26&probe', then: average('average-umea', 63.83, 20.26, storm.grid) });
 await visit('average-edinburgh', { ...storm, path: '/?at=55.95,-3.19&probe', then: average('average-edinburgh', 55.95, -3.19, storm.grid) });
 await visit('average-tromso', { ...active, path: '/?at=69.65,18.96&probe', then: average('average-tromso', 69.65, 18.96, active.grid) });
