@@ -47,7 +47,6 @@ test('twilight and moonlight raise what the eye needs', () => {
   assert.ok(skyglow(-6, -20, 90) > 500);
   assert.ok(skyglow(-30, 50, 0) > 10 && skyglow(-30, 50, 0) < 14);
   assert.ok(skyglow(-30, 50, 90) < 2.5, 'a half Moon gives about a tenth of a full one');
-  assert.ok(eyeNeeds(DARK, 10) > 4 * eyeNeeds(DARK, 60), 'low down it takes far more');
   assert.ok(eyeNeeds(skyglow(-30, 50, 0)) > 2 * eyeNeeds(DARK));
 });
 

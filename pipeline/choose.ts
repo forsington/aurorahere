@@ -4,7 +4,7 @@ import { azEl, frameAt, magneticLat } from '../src/core/geo.ts';
 import { lights } from '../src/core/ephemeris.ts';
 import { byEye, outcomeOf } from '../src/core/outlook.ts';
 import { KpOval } from '../src/core/oval.ts';
-import { DARK, ELEVATIONS, survey } from '../src/core/sky.ts';
+import { DARK, survey } from '../src/core/sky.ts';
 
 export const HOUR = 3600000, DAY = 24 * HOUR;
 export interface P { name: string; other: string; cc: string; region: string; lat: number; lon: number; tz: string }
@@ -62,16 +62,18 @@ export function choose(): Map<string, P> {
   return map;
 }
 
-export interface Seen { kp: number; top: number; az: number; el: number }
+export interface Seen { hour: number; kp: number; top: number; az: number; el: number }
+/** The night the pages are worked out for: the equinox, dark, without a Moon. */
+export const NIGHT = Date.parse('2027-03-20T00:00:00Z');
 /** On a dark, moonless night at the best hour: what each Kp from 0 to 9 brings, in halves. */
 export function levels(p: P): { first: Seen | null; above: number | null; five: Seen | null } {
-  const f = frameAt(p.lat, p.lon), night = Date.parse('2027-03-20T00:00:00Z'), hours: number[] = [];
+  const f = frameAt(p.lat, p.lon), night = NIGHT, hours: number[] = [];
   for (let h = 0; h < 24; h++) if (azEl(f, lights(night + h * HOUR).sun).el < -12) hours.push(night + h * HOUR);
   const best = (kp: number) => {
     let out: (Seen & { margin: number; over: boolean }) | null = null;
     for (const t of hours) {
-      const column = new Float32Array(ELEVATIONS.length), l = survey(new KpOval(kp, lights(t).sun), f, DARK, column), o = outcomeOf(l, DARK, -30, column[column.length - 1]);
-      if (byEye({ outcome: o }) && (!out || l.margin > out.margin)) out = { kp, top: l.top, az: l.az, el: l.el, margin: l.margin, over: o === 'overhead' };
+      const l = survey(new KpOval(kp, lights(t).sun), f, DARK), o = outcomeOf(l, DARK, -30);
+      if (byEye({ outcome: o }) && (!out || l.margin > out.margin)) out = { hour: (t - night) / HOUR, kp, top: l.top, az: l.az, el: l.el, margin: l.margin, over: o === 'overhead' };
     }
     return out;
   };

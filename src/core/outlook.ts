@@ -4,7 +4,7 @@ import { lights, moonFrom } from './ephemeris.ts';
 import { LIMITS, cloudAt, kpAt, type CloudStep, type KpStep } from './feeds.ts';
 import type { Field, Grid } from './ovation.ts';
 import { Blend, KpOval, insideOval, nearOval } from './oval.ts';
-import { ELEVATIONS, cameraNeeds, eyeNeeds, moonglow, skyglow, survey, type Look } from './sky.ts';
+import { ELEVATIONS, cameraNeeds, moonglow, skyglow, survey, type Look } from './sky.ts';
 
 export const MIN = 60000, HOUR = 60 * MIN;
 export const STEP = 15 * MIN;
@@ -87,10 +87,10 @@ const seen = (margin: number) => (margin <= 0 ? 0 : 1 / (1 + margin ** -3.5));
 /** What cloud leaves of the chance. */
 export const through = (cloud: number | null) => 1 - (cloud ?? 0) * 0.97;
 
-export function outcomeOf(look: Look, sky: number, sun: number, zenith: number): Outcome {
+export function outcomeOf(look: Look, sky: number, sun: number): Outcome {
   if (sun > -6) return 'light';
   if (look.margin < 1) return look.kR >= cameraNeeds(sky) ? 'camera' : 'none';
-  if (look.el >= 60 || (zenith >= eyeNeeds(sky) && zenith >= look.kR * 0.3)) return 'overhead';
+  if (look.el >= 60 || look.top >= 85) return 'overhead'; // light overhead with at least a third of the brightest
   return look.el >= 20 || look.top >= 35 ? 'high' : 'low';
 }
 
@@ -103,7 +103,7 @@ export function slotAt(inp: Inputs, f: Frame, t: number): Slot {
   const column = new Float32Array(ELEVATIONS.length);
   const look = survey(fieldAt(inp, t), f, sky, column);
   const cloud = cloudAt(inp.clouds, t);
-  let outcome = !known && sun < -6 ? 'unknown' : outcomeOf(look, sky, sun, column[column.length - 1]);
+  let outcome = !known && sun < -6 ? 'unknown' : outcomeOf(look, sky, sun);
   let chance = 0;
   if (known && sun < -6) {
     if (live < 1) {
@@ -147,7 +147,7 @@ export function nights(lat: number, lon: number, now: number, count = 3): { star
     let start = a, end = b;
     while (start < b && sunAltitude(f, start) > -1) start += 5 * MIN;
     while (end > start && sunAltitude(f, end) > -1) end -= 5 * MIN;
-    if (start >= b) { out.push({ start: a + 10 * HOUR, end: a + 14 * HOUR }); continue; } // midnight sun
+    if (start >= b) { start = a + 10 * HOUR; end = a + 14 * HOUR; } // midnight sun
     if (end <= now + HOUR) continue; // too little left to show
     out.push({ start, end });
   }
@@ -242,7 +242,7 @@ export function answer(all: Night[], now: number): Answer | null {
   const rest = i === 0 || !left.length ? null : left.some((x) => byEye(x) || x.outcome === 'faint') ? 'cloud' : 'nothing';
   const dark = ahead(all[i], now), known = dark.filter((x) => x.outcome !== 'unknown');
   let better: number | null = null;
-  windows.forEach((_, k) => { if (k > i && chance(k) > 0.3 && chance(k) > 1.6 * chance(i) && (better === null || chance(k) > chance(better))) better = k; });
+  windows.forEach((_, k) => { if (k > i && chance(k) > 0.3 && chance(k) > 1.6 * chance(i) && (better === null || chance(k) > 1.25 * chance(better))) better = k; });
   const mid = (all[i].start + all[i].end) / 2;
   const plain: Answer = {
     outcome: 'light', hidden: false, spell: null, missed: false, drowned: false, now: false, from: mid, to: mid,

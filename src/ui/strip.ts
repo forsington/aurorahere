@@ -3,7 +3,7 @@
 // of its own above, taller and more solid the more of the sky it covers.
 import { clamp, smooth } from '../core/geo.ts';
 import type { Answer, Night, Slot } from '../core/outlook.ts';
-import { ELEVATIONS, eyeNeeds } from '../core/sky.ts';
+import { ELEVATIONS, eyeNeeds, showing } from '../core/sky.ts';
 
 export interface StripModel {
   nights: Night[];
@@ -226,7 +226,7 @@ function paint(n: Night): HTMLCanvasElement {
       const f = clamp((el - ELEVATIONS[i - 1]) / (ELEVATIONS[i] - ELEVATIONS[i - 1]), 0, 1);
       const kR = s.column[i - 1] * (1 - f) + s.column[i] * f;
       // Hardly there below what the eye needs, and by brightness above it, so that a storm has a shape.
-      const a = 0.95 * (1 - Math.exp(-((kR / 14) ** 0.85))) * smooth(0.15, 1.1, kR / eyeNeeds(s.sky, el));
+      const a = 0.95 * (1 - Math.exp(-((kR / 14) ** 0.85))) * smooth(0.15, 1.1, kR / eyeNeeds(s.sky)) * (0.3 + 0.7 * showing(s.look.margin));
       const k = (y * c.width + x) * 4;
       img.data[k] = lightSky[0] * (1 - a) + (60 + 60 * a * a) * a;
       img.data[k + 1] = lightSky[1] * (1 - a) + 238 * a;

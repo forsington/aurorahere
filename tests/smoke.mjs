@@ -233,6 +233,13 @@ for (const [lang, expect] of [['en', /^Nothing more for the eye tonight\. Look (
 }
 await visit('longyearbyen', { ...at('2027-01-07T18:00:00Z'), cloud: null, kp: steady('2027-01-07T15:00:00Z', 3), path: '/?at=78.22,15.65', expect: /^Hard to say tonight\. This place lies inside the auroral oval/ });
 
+// A minor storm in the south: the light is low in the north, and the sentence says so.
+await visit('minor-storm-oslo', { ...at('2027-01-07T21:30:00Z'), cloud: null, kp: steady('2027-01-07T21:00:00Z', 5), path: '/?at=59.91,10.75&name=Oslo', expect: /^Look north now, until \d\d:\d\d\. Brightest about 10 degrees up in the north, reaching \d\d degrees\./ });
+// In the morning the coming night is tonight.
+for (const [lang, expect] of [['en', /^Nothing more for the eye this morning\. Look up tonight, /], ['sv', /^Inget mer för ögat nu på morgonen\. Titta uppåt i kväll, /]]) {
+  await visit(`morning-${lang}`, { ...at('2027-01-07T06:45:00Z'), cloud: null, kp: steady('2027-01-07T06:00:00Z', 3), path: `/?at=69.65,18.96&name=Troms%C3%B8&lang=${lang}`, expect });
+}
+
 // Nothing is drawn while nothing in view moves.
 const idle = (name, options, still = true) => visit(name, { ...active, ...options, then: async (p) => {
   await p.waitForTimeout(1500);

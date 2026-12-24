@@ -7,13 +7,14 @@ import { lights, moonFrom, starMatrix } from './core/ephemeris.ts';
 import { LIMITS, cloudAt, kpMeasuredTo, type CloudStep } from './core/feeds.ts';
 import { Grid, type Field } from './core/ovation.ts';
 import { HIDES, HOUR, MIN, byEye, covers, fieldAt, liveShare, nextDark, type Answer, type Night } from './core/outlook.ts';
-import { moonglow, skyglow } from './core/sky.ts';
+import { moonglow, showing, skyglow } from './core/sky.ts';
 import { groundAt, projectGround, view, type Pose, type View } from './view/camera.ts';
 import { Renderer } from './view/renderer.ts';
 import { drawMarks } from './ui/overlay.ts';
 import { Strip } from './ui/strip.ts';
 import { find, isCalled, loadPlaces, nearest, type Place } from './ui/search.ts';
 import { infoHtml } from './ui/info.ts';
+import { evening, word, type Clock } from './ui/nights.ts';
 import { pick, type Said } from './ui/strings.ts';
 import type { Ask, Reply } from './worker.ts';
 
@@ -63,30 +64,30 @@ const hm = (t: number) => fmt({ hour: '2-digit', minute: '2-digit', hourCycle: '
 const roundTime = (t: number) => hm(Math.round(t / (15 * MIN)) * 15 * MIN);
 const longDate = (t: number) => fmt({ day: 'numeric', month: 'long', year: 'numeric' }).format(t);
 const cap = (x: string) => x[0].toUpperCase() + x.slice(1);
-/** Is the first night on the strip nearly over? */
-const morning = () => {
-  const n = state.nights[0];
-  const hour = Number(hm(clock()).slice(0, 2));
-  return !!n && !state.replay && hour >= 4 && hour < 12 && n.end - clock() < 8 * HOUR && n.start <= clock() + 30 * MIN;
-};
-/** Before sunrise with the first night on the strip still to come: that one is not "tonight". */
-const named = () => {
-  const n = state.nights[0], p = state.place;
-  return !!n && !!p && !state.replay && n.start > clock() + HOUR && Number(hm(clock()).slice(0, 2)) < 12 && azEl(frameAt(p.lat, p.lon), lights(clock()).sun).el < -1;
-};
-function nightName(i: number): string {
+const place: Clock = (t) => ({ hour: Number(hm(t).slice(0, 2)), date: longDate(t) });
+const nightWord = (i: number) => (state.nights[i] ? word(state.nights[i], clock(), place) : 'day');
+/** A night by the day of its evening. */
+function dayName(i: number): string {
   const n = state.nights[i];
   if (!n) return '';
-  if (state.replay) return longDate(n.start);
-  if (i === 0 && morning()) return s.morning;
-  if (i === 0 && !named()) {
-    const h = Number(hm(Math.max(n.start, clock())).slice(0, 2));
-    return h >= 12 && h < 22 ? s.evening : s.tonight;
-  }
-  // A night is named after its evening.
-  const evening = n.start + Math.min(6 * HOUR, (n.end - n.start) / 3);
-  const day = fmt({ weekday: 'long' }).format(evening);
+  const day = fmt({ weekday: 'long' }).format(evening(n));
   return s.code === 'sv' ? `${cap(day)} kväll` : `${day} night`;
+}
+/** What stands over a night on the strip. */
+function nightName(i: number): string {
+  const n = state.nights[i], w = nightWord(i);
+  if (!n) return '';
+  if (state.replay) return longDate(n.start);
+  if (w === 'day') return dayName(i);
+  if (w === 'morning') return s.morning;
+  if (n.start > clock()) return s.evening;
+  const h = place(clock()).hour;
+  return h >= 12 && h < 22 ? s.evening : s.tonight;
+}
+function shortName(i: number): string {
+  const n = state.nights[i], w = nightWord(i);
+  if (state.replay) return fmt({ day: 'numeric', month: 'short' }).format(n.start);
+  return w === 'morning' ? s.dawn : w === 'tonight' ? s.tonight : cap(fmt({ weekday: 'short' }).format(evening(n)));
 }
 
 const when = (t: number): [string, string] => [longDate(t), hm(t)];
@@ -110,7 +111,7 @@ function gaps(): string[] {
   if (state.place && state.cloudsFailed && cloud === undefined) out.push(s.noCloud);
   else if (cloud !== undefined && now - cloud > LIMITS.cloud) old.push([s.oldNames.cloud, cloud, s.oldCloud(...when(cloud))]);
   if (old.length === 1) out.push(old[0][2]);
-  else if (old.length) out.push(s.old(old.map(([name, t]) => `${name} ${s.since(...when(t))}`)));
+  else if (old.length) out.push(s.old(old.map(([name, t]) => `${name} ${s.since(...when(t))}`), old[0][0] === s.oldNames.map));
   return out;
 }
 
@@ -122,7 +123,7 @@ function say() {
   if (state.waiting && !state.live && !state.replay) said = { ...s.waiting };
   else if (state.live && !known()) said = { ...down() };
   else if (on && a) {
-    said = s.answer(a, { time: roundTime, night: nightName, morning: a.night === 0 && morning(), past: !!state.replay, named: named() });
+    said = s.answer(a, { time: roundTime, night: dayName, word: nightWord, past: !!state.replay });
     if (a.outcome === 'light' && !state.replay) {
       const d = nextDark(state.place!.lat, state.place!.lon, state.t);
       if (d) said.detail = s.darkFrom(fmt({ day: 'numeric', month: 'long' }).format(d));
@@ -516,7 +517,7 @@ function paint() {
     sunFromMoon: norm(add(scale(l.sun, 149597870), l.moon, -l.moonKm)),
     stars, sunAlt, moonGlow: glowMoon, skyGlow: glowSky, cloud, eye: shownEye,
     moonNorth: stars.map((row) => row[1] * -0.39778 + row[2] * 0.91748) as V3,
-    spill: slot ? slot.look.kR * (1 - cloud * 0.5) : 0,
+    shows: shown(), spill: slot ? slot.look.kR * (1 - cloud * 0.5) : 0,
     text: ['say', 'tools', 'drawn'].flatMap((id) => { const b = id === 'drawn' ? $(id).getBoundingClientRect() : box(id); return [b.left - 4, b.top - 4, b.right + 4, b.bottom + 4]; }),
     time: age, structure: state.structure ? 1 : 0,
   });
@@ -533,7 +534,7 @@ function paint() {
     strips.draw({
       nights: state.nights, answer: state.answer, t: state.t, now: clock(),
       names: state.nights.map((_, i) => nightName(i)),
-      short: state.nights.map((n, i) => (state.replay ? fmt({ day: 'numeric', month: 'short' }).format(n.start) : i === 0 && morning() ? s.now : i === 0 && !named() ? s.tonight : cap(fmt({ weekday: 'short' }).format(n.start + Math.min(6 * HOUR, (n.end - n.start) / 3))))),
+      short: state.nights.map((_, i) => shortName(i)),
       tags: state.nights.map((n) => (state.replay ? (state.replay.grids.length > 1 || liveShare(state.t, state.replay.grids[0].validAt) >= 1 ? s.fromMap : s.fromKp)
         : n.slots.some((x) => x.outcome !== 'unknown' && x.sun < -6) ? s.forecast : s.noForecast)),
       label: playhead(slot),
@@ -555,6 +556,16 @@ function playhead(slot: ReturnType<typeof nearestSlot>): string {
   if ((slot.cloud ?? 0) > HIDES) return `${time}, ${s.cloud}`;
   if (!byEye(slot)) return `${time}, ${slot.outcome === 'faint' ? s.faintly : s.cameraOnly}`;
   return `${time}, ${s.chance(slot.chance)}${slot.cloud === null ? ` ${s.ifClear}` : ''}`;
+}
+/** How far the light in the sky is from what the eye needs: 0 far below, 1 when it can be seen. Eased between slots. */
+function shown(): number {
+  for (const { slots } of state.nights) {
+    const i = slots.findIndex((x) => x.t >= state.t);
+    if (i < 0 || (i === 0 && slots[0].t > state.t + 60000)) continue;
+    const b = slots[i], a = slots[Math.max(0, i - 1)], f = b.t > a.t ? (state.t - a.t) / (b.t - a.t) : 1;
+    return showing(a.look.margin * (1 - f) + b.look.margin * f);
+  }
+  return 1;
 }
 function nearestSlot() {
   for (const n of state.nights) {

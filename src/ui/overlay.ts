@@ -105,7 +105,8 @@ function limitLabel(g: CanvasRenderingContext2D, m: Marks, map: number, font: (p
   for (const run of m.limit) {
     for (let i = 3; i < run.length - 3; i += 2) {
       const p = projectGround(m.view, ...run[i]), a = projectGround(m.view, ...run[i - 2]), b = projectGround(m.view, ...run[i + 2]);
-      if (!p || !a || !b || p.x < 90 || p.x > m.w - 90 || p.y < 120 || p.y > m.floor - 40) continue;
+      if (!p || !a || !b || p.x < 90 || p.x > m.w - 90 || p.y < 28 || p.y > m.floor - 40) continue;
+      if (m.avoid.some((r) => r.width && p.x > r.left - 80 && p.x < r.right + 80 && p.y > r.top - 28 && p.y < r.bottom + 28)) continue;
       if (pin && Math.hypot(p.x - pin.x, p.y - pin.y) < 90) continue;
       let angle = Math.atan2(b.y - a.y, b.x - a.x);
       if (Math.abs(angle) > Math.PI / 2) angle += Math.PI;

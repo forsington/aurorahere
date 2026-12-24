@@ -5,7 +5,10 @@ import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { config } from '../src/config.ts';
 import { azEl, frameAt, magneticLat } from '../src/core/geo.ts';
 import { lights } from '../src/core/ephemeris.ts';
-import { DAY, HOUR, choose, type P, type Seen } from './choose.ts';
+import { KpOval, nearOval } from '../src/core/oval.ts';
+import { SUBSTANTIAL, glow } from '../src/core/sky.ts';
+import { DAY, HOUR, NIGHT, choose, type P, type Seen } from './choose.ts';
+import { FMI } from './record.ts';
 
 const root = new URL('../', import.meta.url), dist = new URL('dist/', root);
 const chosen = choose();
@@ -54,30 +57,41 @@ function words(p: P, x: Row, sv: boolean) {
   const half = (h: number) => Math.round(h * 2) / 2, winter = half(darkHours(p, south ? JUNE : DECEMBER)), equinox = half(darkHours(p, MARCH));
   const range: [string, string] = [String(record.from), String(record.to)], season = light && ([date(light[0], sv ? 'sv-SE' : 'en-GB'), date(light[1], sv ? 'sv-SE' : 'en-GB')] as const);
   const allDay = winter >= 23.5;
+  // The model counts hours of enough Kp, and that is more than people see. Say by how much where someone has counted.
+  const fmi = p.cc === 'FI' ? FMI.find(([name]) => name === p.name) : undefined, few = fmi && fmi[3] < 5;
+  const gap = fmi && nights
+    ? sv
+      ? `Det är modellens räkning. Meteorologiska institutet i Finland anger att norrsken syns här ${few ? 'ungefär en mörk, klar natt i månaden, alltså 3 av hundra' : `under ungefär ${fmi[3]} av hundra mörka, klara nätter`}${nights.all > fmi[3] * 1.3 ? ', alltså färre' : ''}.`
+      : `That is the model's count. The Finnish Meteorological Institute says aurora is seen here on ${few ? 'about one dark, clear night a month, or 3 in a hundred' : `about ${fmi[3]} in a hundred dark, clear nights`}${nights.all > fmi[3] * 1.3 ? ', which is fewer' : ''}.`
+    : nearOval(p.lat, p.lon)
+      ? sv
+        ? 'En timme med så högt Kp ger inte alltid norrsken. I finska Lappland syns det enligt Meteorologiska institutet i Finland under ungefär hälften till tre fjärdedelar av de mörka, klara nätterna, och där räknar modellen till ungefär nio av tio.'
+        : 'An hour of such a Kp does not always bring aurora. In Finnish Lapland the Finnish Meteorological Institute has it on about half to three quarters of dark, clear nights, where this model counts about nine in ten.'
+      : sv ? 'Moln och månljus är inte medräknade, så norrsken syns under färre nätter än så.' : 'Cloud and moonlight are not counted, so aurora shows on fewer nights than that.';
   if (sv) {
     const at = `${island(p.name) ? 'på' : 'i'} ${n}`;
-    if (inside) out.push(`${n} ligger innanför norrskensovalen. Där säger Kp lite om vad som syns, så här står ingen gräns. Norrsken kan ändå synas under mörka, klara nätter, ofta i ${south ? 'norr' : 'söder'}.`);
+    if (inside) out.push(`${n} ligger innanför norrskensovalen. Där säger Kp lite om vad som syns, så här står ingen gräns. Norrsken kan synas vilken mörk, klar natt som helst, även när det är lugnt närmare ekvatorn, ofta i ${south ? 'norr' : 'söder'}.`);
     else if (!first) out.push(`Så långt från polen räcker inte ens Kp 9 för att norrskenet ska synas för ögat från ${n}, enligt den här modellen. En kamera kan fånga ett svagt sken lågt i ${south ? 'söder' : 'norr'}.`);
     else {
       out.push(first.kp <= 1 ? `Från ${n} kan norrskenet vara starkt nog för ögat redan från Kp ${num(first.kp)}, enligt den här modellen.` : `Från ${n} blir norrskenet starkt nog för ögat vid ungefär Kp ${num(first.kp)}, enligt den här modellen.`);
-      if (above !== null && above <= first.kp) out.push('Då når det högt upp på himlen.');
-      else out.push(`Då står det omkring ${fives(first.el)} grader upp i ${way(first.az)}.${above !== null ? ` Från ungefär Kp ${num(above)} når det rakt över dig.` : ' Rakt över dig når det inte ens vid Kp 9.'}`);
-      if (nights) out.push(`Åren ${range[0]} till ${range[1]} var Kp så högt i minst en timme under ${share(nights.all, true)} mörka nätter. Bästa året var ${nights.high[0]}, med ${share(nights.high[1], false)} sådana nätter av hundra, och det sämsta ${nights.low[0]}, med ${share(nights.low[1], false)}. Moln och månljus är inte medräknade, så norrsken syns under färre nätter än så.`);
-      if (five && first.kp < 5) out.push(`I en mindre geomagnetisk storm, Kp 5, är det starkast omkring ${fives(five.el)} grader upp i ${way(five.az)}${five.top > five.el + 10 ? ` och ${five.top >= 80 ? 'sträcker sig ända upp rakt över dig' : `når upp till ${fives(five.top)} grader`}` : ''}.`);
+      if (above !== null && above <= first.kp) out.push(first.el >= 60 ? 'Då står det högt upp på himlen.' : `Då är det starkast omkring ${fives(first.el)} grader upp i ${way(first.az)} och sträcker sig ända upp rakt över dig.`);
+      else out.push(`Då är det starkast omkring ${fives(first.el)} grader upp i ${way(first.az)}.${above !== null ? ` Från ungefär Kp ${num(above)} når det rakt över dig.` : ' Rakt över dig når det inte ens vid Kp 9.'}`);
+      if (nights) out.push(`Åren ${range[0]} till ${range[1]} var Kp så högt i minst en timme under ${share(nights.all, true)} mörka nätter. Bästa året var ${nights.high[0]}, med ${share(nights.high[1], false)} sådana nätter av hundra, och det sämsta ${nights.low[0]}, med ${share(nights.low[1], false)}. ${gap}`);
+      if (five && first.kp < 5) out.push(`I en mindre geomagnetisk storm, Kp 5, är det starkast omkring ${fives(five.el)} grader upp i ${way(five.az)}${five.el < 60 && five.top > five.el + 10 ? ` och ${five.top >= 85 ? 'sträcker sig ända upp rakt över dig' : `når upp till ${fives(five.top)} grader`}` : ''}.`);
     }
     out.push(`${allDay ? `Vid midvinter är det mörkt nog dygnet runt, och vid vårdagjämningen ungefär ${num(equinox)} timmar per natt.` : `Mörkt nog är det ungefär ${num(winter)} timmar per natt vid midvinter och ${num(equinox)} vid vårdagjämningen.`} ${season ? `Mellan ungefär ${season[0]} och ${season[1]} är himlen för ljus.` : 'Även mitt i sommaren blir det mörkt nog en stund.'}`);
     out.push(`${n} ligger på magnetisk latitud ${num(Number(mag))} grader. För norrsken spelar den större roll än den vanliga latituden.`);
     return { title: `Norrsken ${island(p.name) ? 'på' : 'i'} ${p.name} i natt: vart du ska titta och hur högt`, desc: desc(out), head: `Norrsken ${at}`, short: called, out };
   }
   const which = south ? 'southern lights' : 'northern lights';
-  if (inside) out.push(`${n} lies inside the auroral oval. Kp says little about what shows there, so this page gives no limit. The ${which} can still show on dark, clear nights, often in the ${south ? 'north' : 'south'}.`);
+  if (inside) out.push(`${n} lies inside the auroral oval. Kp says little about what shows there, so this page gives no limit. The ${which} can show on any dark, clear night, also when it is quiet nearer the equator, often in the ${south ? 'north' : 'south'}.`);
   else if (!first) out.push(`This far from the pole not even Kp 9 makes the ${which} bright enough for the eye from ${n}, by this model. A camera may catch a faint glow low in the ${south ? 'south' : 'north'}.`);
   else {
     out.push(first.kp <= 1 ? `From ${n} the ${which} can be bright enough for the eye from as low as Kp ${num(first.kp)}, by this model.` : `From ${n} the ${which} become bright enough for the eye at about Kp ${num(first.kp)}, by this model.`);
-    if (above !== null && above <= first.kp) out.push('They then stand high in the sky.');
-    else out.push(`They then stand about ${fives(first.el)} degrees up in the ${way(first.az)}.${above !== null ? ` From about Kp ${num(above)} they reach overhead.` : ' Not even Kp 9 brings them overhead.'}`);
-    if (nights) out.push(`From ${range[0]} to ${range[1]} Kp was that high for at least an hour on ${share(nights.all, true)} dark nights. The best year was ${nights.high[0]}, with ${share(nights.high[1], false)} such nights in a hundred, and the worst ${nights.low[0]}, with ${share(nights.low[1], false)}. Cloud and moonlight are not counted, so aurora shows on fewer nights than that.`);
-    if (five && first.kp < 5) out.push(`In a minor geomagnetic storm, Kp 5, they are brightest about ${fives(five.el)} degrees up in the ${way(five.az)}${five.top > five.el + 10 ? `, reaching ${five.top >= 80 ? 'overhead' : `${fives(five.top)} degrees`}` : ''}.`);
+    if (above !== null && above <= first.kp) out.push(first.el >= 60 ? 'They then stand high in the sky.' : `They are then brightest about ${fives(first.el)} degrees up in the ${way(first.az)}, reaching overhead.`);
+    else out.push(`They are then brightest about ${fives(first.el)} degrees up in the ${way(first.az)}.${above !== null ? ` From about Kp ${num(above)} they reach overhead.` : ' Not even Kp 9 brings them overhead.'}`);
+    if (nights) out.push(`From ${range[0]} to ${range[1]} Kp was that high for at least an hour on ${share(nights.all, true)} dark nights. The best year was ${nights.high[0]}, with ${share(nights.high[1], false)} such nights in a hundred, and the worst ${nights.low[0]}, with ${share(nights.low[1], false)}. ${gap}`);
+    if (five && first.kp < 5) out.push(`In a minor geomagnetic storm, Kp 5, they are brightest about ${fives(five.el)} degrees up in the ${way(five.az)}${five.el < 60 && five.top > five.el + 10 ? `, reaching ${five.top >= 85 ? 'overhead' : `${fives(five.top)} degrees`}` : ''}.`);
   }
   out.push(`${allDay ? `At midwinter it is dark enough all day and night, and at the ${south ? 'autumn' : 'spring'} equinox for about ${num(equinox)} hours a night.` : `It is dark enough for about ${num(winter)} hours a night at midwinter and ${num(equinox)} at the ${south ? 'autumn' : 'spring'} equinox.`} ${season ? `From about ${season[0]} to ${season[1]} the sky stays too light.` : 'Even at midsummer it gets dark enough for a while.'}`);
   out.push(`${n} lies at ${mag} degrees of magnetic latitude, which matters more than the ordinary kind.`);
@@ -95,6 +109,17 @@ function desc(out: string[]): string {
   return d.replace(/&amp;/g, '&');
 }
 
+/** Does what the page says of a Kp hold in the model's sky? Looked up again here, finer than survey() does it. */
+function check(p: P, s: Seen | null, over: boolean | null) {
+  if (!s) return;
+  const f = frameAt(p.lat, p.lon), oval = new KpOval(s.kp, lights(NIGHT + s.hour * HOUR).sun);
+  let max = 0, el = 0, az = 0;
+  for (let e = 2; e < 90; e += 2) for (let a = 0; a < 360; a += 5) { const k = glow(oval, f, a, e); if (k > max) { max = k; el = e; az = a; } }
+  const up = glow(oval, f, 0, 90), there = glow(oval, f, s.az, s.el), turn = Math.abs(((s.az - az + 540) % 360) - 180);
+  if (up > max) { max = up; el = 90; }
+  if (there < 0.8 * max || Math.abs(s.el - el) > 8 || (el < 60 && turn > 35 && there < 0.9 * max)) throw new Error(`${p.name}, Kp ${s.kp}: the page says ${s.el} degrees up at ${s.az}, the model is brightest ${el} up at ${az}`);
+  if (over !== null && over !== (up >= max * SUBSTANTIAL || s.el >= 60) && Math.abs(up / max - SUBSTANTIAL) > 0.03) throw new Error(`${p.name}, Kp ${s.kp}: overhead is ${over ? '' : 'not '}said, and holds ${(up / max).toFixed(2)} of the brightest`);
+}
 const shell = readFileSync(new URL('index.html', dist), 'utf8');
 const site = config.siteUrl.replace(/\/$/, '');
 const urls: string[] = ['/'];
@@ -126,7 +151,9 @@ const VISITED = ['Tromsø', 'Alta', 'Narvik', 'Bodø', 'Svolvær', 'Kirkenes', '
 const texts = new Set<string>();
 let same = 0;
 for (const [s, p] of chosen) {
-  const x = record.places[s], swedish = p.cc === 'SE' || VISITED.includes(p.name);
+  const x = record.places[s];
+  if (!x.inside) { check(p, x.first, x.first && x.above !== null && x.above <= x.first.kp); check(p, x.five, x.five && (x.five.top >= 85 || x.five.el >= 60)); }
+  const swedish = p.cc === 'SE' || VISITED.includes(p.name);
   const slug = { sv: s, en: s === 'goteborg' ? 'gothenburg' : s }, path = { sv: `/sv/platser/${slug.sv}/`, en: `/places/${slug.en}/` };
   for (const lang of swedish ? (['en', 'sv'] as const) : (['en'] as const)) {
     const w = words(p, x, lang === 'sv');

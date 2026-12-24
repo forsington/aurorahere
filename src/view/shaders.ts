@@ -1,4 +1,4 @@
-import { DARK, EXTINCTION, EYE_FALL, EYE_HIGH, EYE_LIGHT, EYE_LOW } from '../core/sky.ts';
+import { DARK, EXTINCTION, EYE, EYE_LIGHT } from '../core/sky.ts';
 import { CAMERA, f } from './common.ts';
 
 const PROJECT = `
@@ -29,6 +29,7 @@ uniform mat3 uStars;
 uniform float uSunAlt;    // degrees, at the place
 uniform float uMoonGlow;  // kR
 uniform float uSkyGlow;   // kR
+uniform float uShows;     // is the whole of it enough for the eye
 uniform float uCloud;     // 0 to 1
 uniform float uEye;       // 1 as the eye sees it, 0 as a camera does
 uniform float uGround;    // 0 in space, 1 standing on the ground
@@ -60,11 +61,11 @@ vec3 aurora(vec2 kR, float el) {
   photo += vec3(0.55, 0.0, 0.40) * smoothstep(0.80, 1.0, g) * 0.85;
   // A dark-adapted eye sees faint glow as grey, green only when it is strong,
   // and hardly ever red.
-  // Low down it takes more, as in eyeNeeds() in core/sky.ts. That rule is for
-  // averages; folds are brighter than their average, so here it is milder.
-  float need = ${f(EYE_HIGH)} + ${f(EYE_LOW * 0.3)} * exp(-pow(max(el, 0.0) / ${f(EYE_FALL)}, 2.0)) + ${f(EYE_LIGHT)} * max(0.0, uSkyGlow - ${f(DARK)});
+  // The need is that of eyeNeeds() in core/sky.ts. Where the sky as a whole falls
+  // short of the rule there, the picture is held back too, so that it says the same.
+  float need = ${f(EYE)} + ${f(EYE_LIGHT)} * max(0.0, uSkyGlow - ${f(DARK)});
   float x = kR.x / need;
-  float seen = kR.x * smoothstep(-0.2, 2.2, x);
+  float seen = kR.x * smoothstep(-0.2, 2.2, x) * mix(1.0, 0.3 + 0.7 * uShows, uGround);
   float e = 1.0 - exp(-pow(seen * 0.0364, 0.70));
   vec3 tint = mix(vec3(0.72, 0.86, 0.80), GREEN, smoothstep(3.0, 45.0, kR.x) * 0.66);
   vec3 eye = tint * e * 0.90 + vec3(0.27, 0.0, 0.19) * smoothstep(0.80, 1.0, e);

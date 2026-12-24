@@ -16,6 +16,7 @@ export interface Scene {
   cloud: number;
   eye: number;
   moonNorth: V3;
+  shows: number; // 0 to 1: is the whole of it enough for the eye
   spill: number; // kR of aurora that lights the ground
   time: number; // seconds, for the slow movement of the sheets
   text: number[]; // two boxes that stars keep out of: left, top, right, bottom in CSS pixels
@@ -226,6 +227,7 @@ export class Renderer {
     if (u.uDpr) gl.uniform1f(u.uDpr, d);
     if (u.uGround) gl.uniform1f(u.uGround, s.ground);
     if (u.uSkyGlow) gl.uniform1f(u.uSkyGlow, s.skyGlow);
+    if (u.uShows) gl.uniform1f(u.uShows, s.shows);
     if (u.uCloud) gl.uniform1f(u.uCloud, s.cloud);
   }
 

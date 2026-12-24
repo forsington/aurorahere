@@ -2,16 +2,20 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { cloudAt, kpAt, parseKp, parseMetNorway, type CloudStep, type KpStep } from '../src/core/feeds.ts';
 import { lights } from '../src/core/ephemeris.ts';
-import { HOUR, answer, bestWindow, byEye, nextDark, nights, outcomeOf, outlook, through, type Inputs, type Night } from '../src/core/outlook.ts';
+import { HOUR, answer, bestWindow, byEye, nextDark, nights, outcomeOf, outlook, slotAt, through, type Inputs, type Night } from '../src/core/outlook.ts';
 import { KpOval } from '../src/core/oval.ts';
 import { Grid, parseOvation } from '../src/core/ovation.ts';
+import { frameAt } from '../src/core/geo.ts';
+import { glow } from '../src/core/sky.ts';
+import { word, evening, type Clock } from '../src/ui/nights.ts';
 import { en, sv, type Telling } from '../src/ui/strings.ts';
+import { REFERENCES } from './places.ts';
 import { json } from './helpers.ts';
 
 const T = Date.parse('2026-12-24T17:00:00Z');
 const steady = (kp: number): KpStep[] => Array.from({ length: 40 }, (_, i) => ({ t: T - 24 * HOUR + i * 3 * HOUR, kp, forecast: i > 8 }));
 const at = (lat: number, lon: number, kp: number, more: Partial<Inputs> = {}): Inputs => ({ lat, lon, now: T, live: null, kp: steady(kp), clouds: [], ...more });
-const ctx: Telling = { time: (t) => new Date(t).toISOString().slice(11, 16), night: () => 'Friday night', morning: false, past: false, named: false };
+const ctx: Telling = { time: (t) => new Date(t).toISOString().slice(11, 16), night: () => 'Friday night', word: (i) => (i ? 'day' : 'tonight'), past: false };
 const tell = (inp: Inputs) => answer(outlook(inp), inp.now)!;
 
 test('Kp and cloud files are read', () => {
@@ -43,12 +47,13 @@ test('the fitted oval moves towards the equator and brightens with Kp', () => {
 
 test('outcomes', () => {
   const look = { az: 0, el: 10, top: 15, kR: 5, margin: 5 };
-  assert.equal(outcomeOf(look, 0.9, -30, 0), 'low');
-  assert.equal(outcomeOf({ ...look, top: 45 }, 0.9, -30, 0), 'high');
-  assert.equal(outcomeOf({ ...look, el: 70, top: 90 }, 0.9, -30, 5), 'overhead');
-  assert.equal(outcomeOf({ ...look, kR: 1.5, margin: 0.5 }, 0.9, -30, 0), 'camera');
-  assert.equal(outcomeOf({ ...look, kR: 0.05, margin: 0.05 }, 0.9, -30, 0), 'none');
-  assert.equal(outcomeOf(look, 0.9, -3, 0), 'light');
+  assert.equal(outcomeOf(look, 0.9, -30), 'low');
+  assert.equal(outcomeOf({ ...look, top: 45 }, 0.9, -30), 'high');
+  assert.equal(outcomeOf({ ...look, el: 70, top: 90 }, 0.9, -30), 'overhead');
+  assert.equal(outcomeOf({ ...look, top: 90 }, 0.9, -30), 'overhead');
+  assert.equal(outcomeOf({ ...look, kR: 1.5, margin: 0.5 }, 0.9, -30), 'camera');
+  assert.equal(outcomeOf({ ...look, kR: 0.05, margin: 0.05 }, 0.9, -30), 'none');
+  assert.equal(outcomeOf(look, 0.9, -3), 'light');
 });
 
 test('ordinary nights: Tromsø sees it, Umeå looks north, Rome does not', () => {
@@ -164,9 +169,9 @@ test('the sentence never contradicts the strip, on any night, and says which nig
       }
       for (const s of [en, sv]) {
         const h = s.answer(a, { ...ctx, night: () => (s === en ? 'Friday night' : 'Fredag kväll') });
-        assert.match(h.headline, s === en ? /tonight|\bnow\b|rest of the night|on Friday night/ : /i natt|i kväll|\bnu\b|av natten|på fredag kväll/, `${what} | ${h.headline}`);
+        assert.match(h.headline, s === en ? /tonight|\bnow\b|rest of the night|on Friday night|still show/ : /i natt|i kväll|\bnu\b|av natten|på fredag kväll/, `${what} | ${h.headline}`);
         const bare = `${h.headline} ${h.detail}`.replace(/\d+:\d\d/g, '0').replace(/\d+/g, 'N');
-        if (moment.includes('small') || moment.includes('dawn')) for (const morning of [false, true]) said[s.code].add(s.answer(a, { ...ctx, morning, night: () => (s === en ? 'Friday night' : 'Fredag kväll') }).headline.replace(/\d\d:\d\d/g, '00:00').replace(/(Look|mot) (north|south|norr|söder|\w+(?:east|west|ost|väst))\b/, '$1 $2'));
+        if (moment.includes('small') || moment.includes('dawn')) for (const morning of [false, true]) said[s.code].add(s.answer(a, { ...ctx, word: (i) => (morning ? (i ? 'tonight' : 'morning') : i ? 'day' : 'tonight'), night: () => (s === en ? 'Friday night' : 'Fredag kväll') }).headline.replace(/\d\d:\d\d/g, '00:00').replace(/(Look|mot) (north|south|norr|söder|\w+(?:east|west|ost|väst))\b/, '$1 $2'));
         assert.doesNotMatch(bare, /undefined|NaN/);
       }
     }
@@ -187,6 +192,65 @@ test('in the small hours the headline is about the night going on', () => {
   assert.match(en.answer(a, night(en)).detail, /^Look (up|\w+) on Saturday night, \d\d:\d\d to \d\d:\d\d\./);
   assert.equal(sv.answer(a, night(sv)).headline, 'Inget mer för ögat i natt.');
   assert.match(sv.answer(a, night(sv)).detail, /^Titta (uppåt|mot \w+) på lördag kväll, mellan \d\d:\d\d och \d\d:\d\d\./);
+});
+
+test('by the clock at the place: today never goes by the name of its day, and one night has one name', () => {
+  const walks: [string, number, number, string, string, number, number][] = [
+    ['Tromsø, January', 69.65, 18.96, 'Europe/Oslo', '2027-01-06T23:00:00Z', 2, 4], ['Umeå, March', 63.83, 20.26, 'Europe/Stockholm', '2027-03-19T23:00:00Z', 0.3, 5],
+    ['Longyearbyen, no day', 78.22, 15.65, 'Europe/Oslo', '2027-01-06T23:00:00Z', 3, 3], ['Tromsø, no night', 69.65, 18.96, 'Europe/Oslo', '2027-06-20T22:00:00Z', 4, 4],
+    ['Hobart, June', -42.88, 147.33, 'Australia/Hobart', '2027-06-09T14:00:00Z', 7, 8],
+  ];
+  for (const [place, lat, lon, zone, from, low, high] of walks) for (let q = 0; q < 48; q++) {
+    const now = day(from) + (q * HOUR) / 2;
+    const kp = Array.from({ length: 40 }, (_, i) => ({ t: day(from) + (i - 9) * 3 * HOUR, kp: i < 13 ? low : high, forecast: i > 8 }));
+    const all = outlook({ lat, lon, now, live: null, kp, clouds: [], count: 2 }), a = answer(all, now)!;
+    for (const s of [en, sv]) {
+      const f = (o: Intl.DateTimeFormatOptions, t: number) => new Intl.DateTimeFormat(s.locale, { timeZone: zone, ...o }).format(t);
+      const time = (t: number) => f({ hour: '2-digit', minute: '2-digit', hourCycle: 'h23' }, t), clock: Clock = (t) => ({ hour: Number(time(t).slice(0, 2)), date: f({ day: 'numeric', month: 'long' }, t) });
+      const { headline, detail } = s.answer(a, { time, past: false, word: (i) => word(all[i], now, clock), night: (i) => { const d = f({ weekday: 'long' }, evening(all[i])); return s === en ? `${d} night` : `${d[0].toUpperCase()}${d.slice(1)} kväll`; } });
+      const text = `${headline} ${detail}`, hour = clock(now).hour, today = f({ weekday: 'long' }, now), what = `${place} ${time(now)}: ${text}`;
+      if (process.env.WALK && q % 2 === 0) console.log(what);
+      assert.doesNotMatch(text, /undefined/);
+      if (hour >= 4) {
+        assert.ok(!text.toLowerCase().includes(today.toLowerCase()), what);
+        // What is over or nearly so is the morning, and what comes is tonight: not both in one word.
+        if (hour < 11 && /^(Nothing more|Inget mer)/.test(headline)) assert.match(headline, /this morning|på morgonen/, what);
+      } else if (/^(Nothing more|Inget mer)/.test(headline)) assert.match(detail, s === en ? /on \w+ night/ : /på \S+ kväll/, what);
+      const named = (s === en ? / on (\S+) night/ : / på (\S+) kväll/).exec(text)?.[1];
+      if (named) assert.equal(named.toLowerCase(), today.toLowerCase(), what); // the coming night, before four
+      assert.ok(!(/(tonight|i natt)\.$/.test(headline) && /^(Look \w+ tonight|Titta [\wåäö ]+ i (kväll|natt))/.test(detail)), what);
+    }
+  }
+});
+
+test('the sentence points where the sky is brightest, from Kp 0 to 9 at every reference place', () => {
+  const COMPASS = ['north', 'northeast', 'east', 'southeast', 'south', 'southwest', 'west', 'northwest'];
+  let told = 0;
+  for (const [name, lat, lon] of REFERENCES) {
+    const f = frameAt(lat, lon), noon = day('2027-03-08T12:00:00Z') - (lon / 15) * HOUR;
+    for (let k = 0; k <= 9; k += 0.5) {
+      const kp = Array.from({ length: 24 }, (_, i) => ({ t: noon + (i - 8) * 3 * HOUR, kp: k, forecast: true }));
+      const inp: Inputs = { lat, lon, now: noon, live: null, kp, clouds: [] };
+      const slots = Array.from({ length: 20 }, (_, i) => slotAt(inp, f, noon + (i + 2) * HOUR));
+      const a = answer([{ start: noon + 2 * HOUR, end: noon + 21 * HOUR, slots }], noon)!, { headline, detail } = en.answer(a, ctx), text = `${headline} ${detail}`;
+      if (!byEye(a) && a.outcome !== 'faint' && a.outcome !== 'camera') continue;
+      told++;
+      // The model's sky at that moment, looked through again here, finer than the page does it.
+      const oval = new KpOval(k, lights(a.at).sun), sky = (az: number, el: number) => glow(oval, f, az, el);
+      let max = sky(0, 90), el = 90, az = 0;
+      for (let e = 3; e < 90; e += 3) for (let b = 0; b < 360; b += 10) { const g = sky(b, e); if (g > max) { max = g; el = e; az = b; } }
+      const what = `${name}, Kp ${k}: "${text}", brightest ${el} degrees up at ${az}`;
+      const height = Number(/(\d+) degrees up/.exec(text)?.[1] ?? NaN), way = /(?:in the|Look) ((?:north|south)?(?:east|west)?(?:north|south)?)\b/.exec(detail)?.[1] || /Look (north\w*|south\w*|east|west)/.exec(headline)?.[1];
+      // Height within 10 degrees, direction within 45, or a spot that is as good as the brightest.
+      if (height) assert.ok(Math.abs(height - el) <= 10 || sky(a.az, height) > 0.8 * max, what);
+      if (way && el < 60) { const turn = Math.abs(((COMPASS.indexOf(way) * 45 - az + 540) % 360) - 180); assert.ok(turn <= 45 || sky(COMPASS.indexOf(way) * 45, el) > 0.8 * max, what); }
+      const over = /Look up|overhead/.test(text), share = sky(0, 90) / max;
+      if (over) assert.ok(share >= 0.3 || el >= 60, `${what}, and overhead only ${share.toFixed(2)} of that`);
+      if (byEye(a) && !over) assert.ok(share < 0.37 && el < 70, `${what}, and overhead ${share.toFixed(2)} of that`);
+      if (process.env.MINOR && [5, 5.5].includes(k)) console.log(`${name}, Kp ${k}: ${text}`);
+    }
+  }
+  assert.ok(told > 300, `${told}`);
 });
 
 test('no verdict without data for the time', () => {
@@ -250,7 +314,7 @@ test('both languages fill every string and leave nothing undefined', () => {
     for (const outcome of ['unknown', 'light', 'none', 'inside', 'camera', 'faint', 'low', 'high', 'overhead'] as const) for (const cloud of ['clear', 'some', null] as const) for (const flag of [true, false]) {
       const a = { outcome, hidden: flag, spell: flag ? 3 : null, missed: flag, drowned: flag, now: !flag, from: 1, to: flag ? 2 : 9e6, az: 340, el: 12, top: 40, chance: 0.6, cloud, moon: true, at: 1, night: 0, better: flag ? 1 : null, betterClear: flag, rest: null, late: flag, weak: !flag };
       for (const morning of [true, false]) for (const past of [true, false]) for (const rest of [null, 'cloud', 'nothing'] as const) {
-        const { headline, detail } = s.answer({ ...a, rest, night: rest ? 1 : 0 }, { ...ctx, morning, past }), all = `${headline} ${detail}`;
+        const { headline, detail } = s.answer({ ...a, rest, night: rest ? 1 : 0 }, { ...ctx, word: (i) => (morning ? (i ? 'tonight' : 'morning') : i ? 'day' : 'tonight'), past }), all = `${headline} ${detail}`;
         assert.ok(headline.endsWith('.') && !/undefined|NaN|false|null|  /.test(all), all);
       }
     }

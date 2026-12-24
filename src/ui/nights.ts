@@ -1,0 +1,25 @@
+// What a night is called, by the clock of the one who reads.
+import { HOUR, type Night } from '../core/outlook.ts';
+
+/** 'tonight', the end of a night after four in the 'morning', or by its 'day'. */
+export type Word = 'tonight' | 'morning' | 'day';
+/** Hour and date at the place, for any moment. */
+export type Clock = (t: number) => { hour: number; date: string };
+
+/**
+ * A moment of the day a night is named after. It starts at sunset, in summer as
+ * late as after midnight, or at noon where the Sun does not rise.
+ */
+export const evening = (n: Pick<Night, 'start' | 'end'>) => (n.end - n.start > 20 * HOUR ? n.start + 6 * HOUR : n.start - 2 * HOUR);
+
+/**
+ * Before four in the morning "tonight" is the night going on, and the coming one
+ * goes by its day. From four on the old night is "this morning" and the coming
+ * one is "tonight", so today is never called by the name of its day.
+ */
+export function word(n: Pick<Night, 'start' | 'end'>, now: number, clock: Clock): Word {
+  const { hour, date } = clock(now);
+  if (n.start <= now) return hour >= 4 && hour < 12 ? 'morning' : 'tonight';
+  if (hour < 4) return clock(n.start).date === date && clock(n.start).hour < 6 ? 'tonight' : 'day';
+  return clock(evening(n)).date === date ? 'tonight' : 'day';
+}

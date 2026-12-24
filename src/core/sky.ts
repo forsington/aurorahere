@@ -62,63 +62,82 @@ export function moonglow(alt: number, phase: number): number {
 }
 
 /**
- * The faintest average glow that shows to the eye, by height and by how bright
- * the sky is. NOAA's value is a mean over about a hundred kilometres and three
- * hours of Kp, while the light gathers in sheets many times brighter. High up
- * the sheets are seen one by one with dark sky between them, so a mean of 0.8 kR
- * is enough. Low down they stand behind each other and run together into one even
- * glow, seen through haze, town light and trees: there it takes about 13.
- * The three numbers are set so that the first Kp lies near NOAA's view line both
- * under the oval and far from it: tests/calibration.test.ts holds them there.
- * The last part, for moonlight and twilight, is an assumption.
+ * When the eye sees it. Two conditions in one: the glow must be as bright as
+ * class I on the usual scale, 1 kR, "barely visible" (WMO), and it must be that
+ * bright over a good part of the sky. NOAA's value is a mean over about a hundred
+ * kilometres and three hours of Kp, while the light gathers in sheets, so a mean
+ * that covers little sky is often dark there at the moment one looks. The air has
+ * taken its part already in glow(), and nothing more is asked near the horizon.
+ * The 1 kR comes from that scale. The part of the sky has no source of its own:
+ * it is set so that the first Kp lies near NOAA's view line both under the oval
+ * and far from it, and tests/calibration.test.ts holds it there. What moonlight
+ * and twilight add is an assumption.
  */
-export const EYE_HIGH = 0.8, EYE_LOW = 12, EYE_FALL = 40, EYE_LIGHT = 0.12;
-export const eyeNeeds = (sky: number, el = 90) =>
-  EYE_HIGH + EYE_LOW * Math.exp(-((Math.max(0, el) / EYE_FALL) ** 2)) + EYE_LIGHT * Math.max(0, sky - DARK);
+export const EYE = 1, EYE_SKY = 0.4, EYE_LIGHT = 0.12;
+export const eyeNeeds = (sky: number) => EYE + EYE_LIGHT * Math.max(0, sky - DARK);
+/** For the pictures: 0 where the whole sky is far below what the eye needs, 1 where it can be seen. */
+export const showing = (margin: number) => { const t = clamp((margin - 0.1) / 0.9, 0, 1); return t * t * (3 - 2 * t); };
 /** The faintest that may be worth a long exposure: about as bright as a dark sky. */
 export const cameraNeeds = (sky: number) => Math.max(1, 0.12 * sky);
 
 export interface Look {
   az: number; // bearing of the brightest part
   el: number; // its height
-  top: number; // how high the part you can see reaches
-  kR: number;
-  margin: number; // brightness over what the eye needs at that height, best over the sky
+  top: number; // how high the light reaches while at least SUBSTANTIAL of the brightest
+  kR: number; // the brightest part
+  margin: number; // how many times brighter than the eye needs. From 1 it can be seen
+}
+/** Light is said to reach a height only if it has at least this share of the brightest there. */
+export const SUBSTANTIAL = 1 / 3;
+export const ELEVATIONS = [2, 4, 6, 8, 11, 15, 20, 26, 33, 41, 50, 60, 70, 80, 90];
+/** The share of the sky that belongs to each of them. */
+const BAND = ELEVATIONS.map((el, i) => {
+  const edge = (a: number, b: number) => Math.sin(((a + b) / 2) * RAD);
+  return (i === ELEVATIONS.length - 1 ? 1 : edge(el, ELEVATIONS[i + 1])) - (i ? edge(ELEVATIONS[i - 1], el) : 0);
+});
+/** The brightness that EYE_SKY of the sky reaches: cells of [kR, share of the sky]. */
+function widely(cells: [number, number][]): number {
+  cells.sort((a, b) => b[0] - a[0]);
+  let area = 0;
+  for (let i = 0; i < cells.length; i++) {
+    const [k, w] = cells[i];
+    if (area + w >= EYE_SKY) { const last = i ? cells[i - 1][0] : k; return last + ((k - last) * (EYE_SKY - area)) / w; }
+    area += w;
+  }
+  return 0;
 }
 const AZ_STEP = 12;
-export const ELEVATIONS = [2, 4, 6, 8, 11, 15, 20, 26, 33, 41, 50, 60, 70, 80, 90];
 
-/** Look all round the sky once and report the best of it. */
+/** Look all round the sky once and report what it holds. */
 export function survey(field: Field, f: Frame, sky: number, column?: Float32Array): Look {
-  const best = { az: 0, el: 0, top: 0, kR: 0, margin: 0 };
-  let sx = 0, sy = 0;
-  const rows: { el: number; az: number; kR: number; margin: number }[] = [];
+  const best = { az: 0, el: 0, top: 0, kR: 0, margin: 0 }, cells: [number, number][] = [], most: number[] = [];
+  let bright: number[] = [];
   ELEVATIONS.forEach((el, i) => {
-    let most = 0, at = 0;
-    const step = el === 90 ? 360 : AZ_STEP;
-    for (let az = 0; az < 360; az += step) {
-      const k = glow(field, f, az, el);
-      if (k > most) { most = k; at = az; }
-      if (el < 60) { sx += k * k * Math.cos(az * RAD); sy += k * k * Math.sin(az * RAD); }
-    }
-    if (column) column[i] = most;
-    const margin = most / eyeNeeds(sky, el);
-    rows.push({ el, az: at, kR: most, margin });
-    best.margin = Math.max(best.margin, margin);
+    const row: number[] = [], step = el === 90 ? 360 : AZ_STEP;
+    for (let az = 0; az < 360; az += step) { const k = glow(field, f, az, el); row.push(k); cells.push([k, (BAND[i] * step) / 360]); }
+    most.push(Math.max(...row));
+    if (column) column[i] = most[i];
+    if (most[i] > best.kR) { best.kR = most[i]; best.el = el; best.az = row.indexOf(most[i]) * step; bright = row; }
   });
-  // The brightest part, of what can be seen if anything can.
-  for (const r of rows) if (r.kR > best.kR && (best.margin < 1 || r.margin >= 1)) { best.kR = r.kR; best.el = r.el; best.az = r.az; }
-  for (const r of rows) if (best.margin >= 1 ? r.margin >= 1 : r.kR >= best.kR * 0.5) best.top = r.el;
-  // The brightest cell alone jumps about: use the balance point of the light.
-  if (best.el < 60) best.az = (Math.atan2(sy, sx) * DEG + 360) % 360;
+  best.margin = widely(cells) / eyeNeeds(sky);
+  if (best.kR > 0) ELEVATIONS.forEach((el, i) => { if (most[i] >= best.kR * SUBSTANTIAL) best.top = el; });
+  // The brightest cell alone jumps about: use the balance of the light near it, at that height.
+  if (best.el < 90) {
+    let x = 0, y = 0;
+    bright.forEach((k, j) => {
+      const off = (j * AZ_STEP - best.az) * RAD;
+      if (Math.cos(off) > 0.45) { x += k * k * Math.cos(off); y += k * k * Math.sin(off); }
+    });
+    if (x > 0) best.az = (best.az + Math.atan2(y, x) * DEG + 360) % 360;
+  }
   return best;
 }
 
 /** NOAA's view line for a longitude: how far towards the equator it can be seen. */
-export function noaaViewLine(field: Field, lon: number, north: boolean): number | null {
+export function noaaViewLine(field: Field, lon: number, north: boolean, step = 0.1): number | null {
   let max = 0, at = 0;
-  for (let a = 45; a < 85; a++) {
-    const v = field.at(north ? a : -a, lon);
+  for (let i = 0; i < 40 / step; i++) {
+    const a = 45 + i * step, v = field.at(north ? a : -a, lon);
     if (v > max) { max = v; at = a; }
   }
   if (max < 5) return null;
@@ -126,30 +145,25 @@ export function noaaViewLine(field: Field, lon: number, north: boolean): number 
   return north ? lat : -lat;
 }
 /**
- * The same limit from the geometry here: how far away the eye can see it, in the
+ * The same limit by the rule here: how far away the eye can see it, in the
  * moonlight there now. Null where the limit lies in daylight or twilight, so the
  * line ends there instead of bending in towards the pole.
  */
 export function viewLimit(field: Field, lon: number, north: boolean, sun: V3, moon?: { up(f: Frame): number; phase: number }): number | null {
-  const s = north ? 1 : -1, poleward = north ? 0 : 180;
+  const s = north ? 1 : -1;
   let start = 0, max = 0;
   for (let a = 40; a < 88; a++) {
     const v = field.at(s * a, lon);
     if (v > max) { max = v; start = a; }
   }
-  if (flux(max) * KR_PER_FLUX < EYE_HIGH * 0.5) return null;
-  let last: number | null = null;
-  for (let a = start; a > 25; a -= 0.5) {
-    const f = frameAt(s * a, lon), sky = moon ? skyglow(-90, moon.up(f), moon.phase) : DARK;
-    let seen = false;
-    for (const el of [8, 13, 20, 30, 45, 60, 90]) {
-      for (const off of el === 90 ? [0] : [-40, 0, 40]) {
-        if (glow(field, f, poleward + off, el) >= eyeNeeds(sky, el)) { seen = true; break; }
-      }
-      if (seen) break;
-    }
-    if (seen) last = s * a;
-    else if (last !== null) break;
-  }
-  return last !== null && azEl(frameAt(last, lon), sun).el > -10 ? null : last;
+  if (flux(max) * KR_PER_FLUX < EYE * 0.3) return null;
+  const seen = (a: number) => {
+    const f = frameAt(s * a, lon), cells: [number, number][] = [];
+    ELEVATIONS.forEach((el, i) => { const step = el === 90 ? 360 : 24; for (let az = 0; az < 360; az += step) cells.push([glow(field, f, az, el), (BAND[i] * step) / 360]); });
+    return widely(cells) >= eyeNeeds(moon ? skyglow(-90, moon.up(f), moon.phase) : DARK);
+  };
+  if (!seen(start)) return null;
+  let near = start, far = Math.max(20, start - 25);
+  while (near - far > 0.2) { const mid = (near + far) / 2; if (seen(mid)) near = mid; else far = mid; }
+  return azEl(frameAt(s * near, lon), sun).el > -10 ? null : s * near;
 }
