@@ -28,6 +28,9 @@ export interface Strings {
   viewLimit: string;
   mapTime(time: string): string;
   replayTime(date: string, time: string): string;
+  fromMap: string;
+  fromKp: string;
+  down: Said;
   replays: string;
   backToLive: string;
   replayName(date: string, kp: number): string;
@@ -73,7 +76,10 @@ export const en: Strings = {
   cloud: 'cloud',
   viewLimit: 'Can be seen from here',
   mapTime: (t) => `The aurora at ${t}`,
-  replayTime: (d, t) => `Recorded ${d}, ${t}`,
+  replayTime: (d, t) => `NOAA’s map from ${d}, ${t}`,
+  fromMap: 'NOAA’s map',
+  fromKp: 'modelled from the measured Kp',
+  down: { headline: 'NOAA is not answering.', detail: 'Without its data there is nothing to go on. This page keeps trying.' },
   replays: 'Past nights',
   backToLive: 'Back to tonight',
   replayName: (d, kp) => `${d}, Kp ${kp}`,
@@ -145,7 +151,10 @@ export const sv: Strings = {
   cloud: 'moln',
   viewLimit: 'Kan ses härifrån',
   mapTime: (t) => `Norrskenet klockan ${t}`,
-  replayTime: (d, t) => `Inspelat ${d}, ${t}`,
+  replayTime: (d, t) => `NOAA:s karta från ${d}, ${t}`,
+  fromMap: 'NOAA:s karta',
+  fromKp: 'beräknat från uppmätt Kp',
+  down: { headline: 'NOAA svarar inte.', detail: 'Utan deras data finns inget att gå på. Sidan fortsätter försöka.' },
   replays: 'Tidigare nätter',
   backToLive: 'Tillbaka till i natt',
   replayName: (d, kp) => `${d}, Kp ${String(kp).replace('.', ',')}`,

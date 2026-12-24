@@ -42,6 +42,8 @@ const state = {
   pose: { lat: 66, lon: 10, far: 2.6, az: 0, pitch: 0, reach: 60 } as Pose,
   touched: false,
 };
+/** Is there anything to work from? */
+const known = () => !!state.replay || !!state.live?.grid || !!state.live?.kp.length;
 const clock = () => (state.replay ? state.replay.grids[0].validAt : Date.now());
 
 // ---------- words
@@ -57,7 +59,8 @@ const cap = (x: string) => x[0].toUpperCase() + x.slice(1);
 /** Is the first night on the strip nearly over? */
 const morning = () => {
   const n = state.nights[0];
-  return !!n && !state.replay && Number(fmt({ hour: 'numeric', hourCycle: 'h23' }).format(clock())) >= 4 && n.end - clock() < 8 * HOUR && n.start <= clock() + 30 * MIN;
+  const hour = Number(hm(clock()).slice(0, 2));
+  return !!n && !state.replay && hour >= 4 && hour < 12 && n.end - clock() < 8 * HOUR && n.start <= clock() + 30 * MIN;
 };
 function nightName(i: number): string {
   const n = state.nights[i];
@@ -68,14 +71,18 @@ function nightName(i: number): string {
   // A night is named after its evening.
   const evening = n.start + Math.min(6 * HOUR, (n.end - n.start) / 3);
   const day = fmt({ weekday: 'long' }).format(evening);
-  return s.code === 'sv' ? cap(day) : `${day} night`;
+  return s.code === 'sv' ? `${cap(day)} kväll` : `${day} night`;
 }
 
 function say() {
   const a = state.answer, on = !!state.place;
   document.body.classList.toggle('start', !on && !state.replay);
   document.body.classList.toggle('nights', on && state.nights.length > 0 && state.nights[0].slots.length > 1);
-  const said = on && a ? s.answer(a, roundTime, nightName, a.night === 0 && morning()) : { headline: '', detail: '' };
+  const said = on && a ? s.answer(a, roundTime, nightName, a.night === 0 && morning()) : on && state.live && !known() ? { ...s.down } : { headline: '', detail: '' };
+  if (on && a && !state.replay) {
+    const gaps = [!state.live?.kp.length && s.noKp, state.cloudsFailed && s.noCloud].filter(Boolean);
+    said.detail = [said.detail, ...gaps].filter(Boolean).join(' ');
+  }
   $('headline').textContent = said.headline;
   $('detail').textContent = said.detail;
   const flip = $('flip');
@@ -89,7 +96,9 @@ function say() {
   const link = on ? config.tours[state.place!.cc] : '';
   $<HTMLAnchorElement>('tour').hidden = !link;
   if (link) { $<HTMLAnchorElement>('tour').href = link; $('tour').textContent = s.tours(state.place!.name); }
-  const stamp = state.replay ? s.replayTime(longDate(state.t), hm(state.t)) : !on || !state.sky ? (state.live?.grid || on ? s.mapTime(hm(on ? state.t : state.live!.grid!.validAt)) : '') : '';
+  const grid = state.replay?.grids[0] ?? state.live?.grid;
+  const stamp = document.body.classList.contains('nights') || !grid ? ''
+    : state.replay ? s.replayTime(longDate(state.t), hm(state.t)) : s.mapTime(hm(grid.validAt));
   $('stamp').textContent = stamp;
   if (document.activeElement !== input) input.value = state.place?.name ?? '';
 }
@@ -99,13 +108,14 @@ function say() {
 const worker = new Worker(new URL('./worker.ts', import.meta.url), { type: 'module' });
 let asked = { outlook: 0, limit: 0 }, serial = 0, jump = false;
 function ask(kind: Ask['kind'], now: number) {
-  const g = state.live?.grid;
+  const inp = inputs();
   const plain = (x: Grid) => ({ cells: x.cells, validAt: x.validAt, madeFrom: x.madeFrom });
   const msg: Ask = {
     id: ++serial, kind, now,
-    live: g && !state.replay ? plain(g) : null,
-    frames: state.replay ? state.replay.grids.map(plain) : [],
-    kp: state.replay ? state.replay.kp : state.live?.kp ?? [],
+    live: inp.live ? plain(inp.live) : null,
+    frames: (inp.frames ?? []).map(plain),
+    kp: inp.kp,
+    past: !!state.replay && !inp.frames,
     clouds: state.replay ? [] : state.clouds,
     lat: state.place?.lat ?? 0, lon: state.place?.lon ?? 0,
   };
@@ -124,7 +134,9 @@ worker.onmessage = (e: MessageEvent<Reply>) => {
     if (jump && r.answer) {
       jump = false;
       state.follow = r.answer.now && !state.replay;
-      state.t = state.follow ? clock() : r.answer.at;
+      // A past night opens at the moment of its real map, if that was in the dark.
+      const real = state.replay && r.nights[0]?.slots.some((x) => Math.abs(x.t - clock()) < 8 * MIN && x.sun < -8 && x.look.margin >= 1);
+      state.t = state.follow || real ? clock() : r.answer.at;
       aim(r.answer);
       if (!state.sky || state.u === 0) lift(true);
       changed();
@@ -162,14 +174,14 @@ async function go(p: Place, quiet = false) {
   input.blur();
   if (!quiet) remember(p);
   say();
-  if (state.live || state.replay) ask('outlook', clock());
+  if (known()) ask('outlook', clock());
   // The camera swings over the place while the weather loads.
   try {
     const c = await metNorway.clouds(p.lat, p.lon);
     if (state.place !== p) return;
     state.clouds = c;
   } catch { if (state.place === p) state.cloudsFailed = true; }
-  if (state.live || state.replay) ask('outlook', clock());
+  if (known()) ask('outlook', clock());
 }
 function remember(p: Place) {
   const q = new URLSearchParams(location.search);
@@ -250,12 +262,17 @@ let size = { w: 1, h: 1 };
 const cells = new Float32Array(360 * 181);
 let cellsFor = NaN, shownEye = 1;
 
-const inputs = () => ({
-  live: state.replay ? null : state.live?.grid ?? null,
-  kp: state.replay ? state.replay.kp : state.live?.kp ?? [],
-  frames: state.replay?.grids,
-});
+/** A past night with one grid is told like a live one: that grid, then the measured Kp. */
+const inputs = () => {
+  const r = state.replay, many = !!r && r.grids.length > 1;
+  return {
+    live: r ? (many ? null : r.grids[0]) : state.live?.grid ?? null,
+    kp: r ? r.kp : state.live?.kp ?? [],
+    frames: many ? r!.grids : undefined,
+  };
+};
 function fillCells() {
+  if (!known()) { renderer!.setField(cells.fill(0)); return; }
   const f: Field = fieldAt(inputs(), state.t);
   if (f instanceof Grid) for (let i = 0; i < cells.length; i++) cells[i] = f.cells[i];
   else {
@@ -272,7 +289,7 @@ let limitTimer = 0;
 function changed() {
   cellsFor = NaN;
   clearTimeout(limitTimer);
-  limitTimer = window.setTimeout(() => { if (state.live || state.replay) ask('limit', state.t); }, 120);
+  limitTimer = window.setTimeout(() => { if (known()) ask('limit', state.t); }, 120);
   wake();
 }
 
@@ -317,11 +334,12 @@ function tick(time: number) {
   // Until someone takes hold, the globe turns slowly, as if seen from an orbit.
   if (!state.touched && !state.place && drift) { state.pose.lon -= dt * 0.0016; more = true; }
   if (Math.abs(shownEye - state.eye) > 0.002) { shownEye += (state.eye - shownEye) * (1 - Math.exp(-dt / 110)); more = true; } else shownEye = state.eye;
-  paint();
+  paint(time);
   if (more) wake(); else last = 0;
 }
 
-function paint() {
+let words = new DOMRect(), measured = -1e9;
+function paint(time = 0) {
   const { w, h } = size, r = renderer!;
   if (cellsFor !== state.t) { fillCells(); cellsFor = state.t; }
   const strip = document.body.classList.contains('nights') ? $('strip').clientHeight + 18 : 0;
@@ -356,8 +374,10 @@ function paint() {
   const dpr = marks.width / w;
   g.setTransform(dpr, 0, 0, dpr, 0, 0);
   const slot = nearestSlot();
+  if (home && time - measured > 200) { measured = time; words = $('detail').getBoundingClientRect(); }
   drawMarks(g, {
     view: v, ground, w, h, home, stars, limit: state.limit, s, floor: h - strip,
+    words: { right: words.right, bottom: words.bottom },
     starLight: clamp(1.3 - Math.log2(glowSky / 0.9) / 7, 0, 1) * (1 - cloud * 0.8),
     best: slot && slot.outcome !== 'none' && slot.outcome !== 'light' ? { az: slot.look.az, top: slot.look.top } : null,
   });
@@ -365,7 +385,7 @@ function paint() {
     strips.draw({
       nights: state.nights, answer: state.answer, t: state.t, now: clock(),
       names: state.nights.map((_, i) => nightName(i)),
-      tags: state.nights.map((n) => (state.replay ? '' : n.slots.some((x) => x.live > 0.5) ? s.live : s.forecast)),
+      tags: state.nights.map((n) => (state.replay ? (state.replay.grids.length > 1 || Math.abs(state.t - state.replay.grids[0].validAt) < 2 * HOUR ? s.fromMap : s.fromKp) : n.slots.some((x) => x.live > 0.5) ? s.live : s.forecast)),
       label: state.follow && !state.replay ? s.now : `${hm(state.t)}${slot && slot.sun < -6 && !state.replay ? `, ${(slot.cloud ?? 0) > 0.8 && slot.look.margin >= 1 ? s.cloud : s.chance(outOfTen(slot.chance))}` : ''}`,
       hour: (t) => { const [a, b] = hm(t).split(':'); return { hour: b === '00' ? Number(a) : -1, text: a }; },
     });
@@ -498,7 +518,7 @@ $('about').setAttribute('aria-label', s.info);
 $('shut').setAttribute('aria-label', s.close);
 $('about').addEventListener('click', () => {
   const L = state.live, g = L?.grid;
-  const notes = [L && !g ? s.noGrid : '', L && !L.kp.length ? s.noKp : '', state.cloudsFailed ? s.noCloud : ''].filter(Boolean);
+  const notes = !known() ? [s.down.detail] : [L && !g ? s.noGrid : '', L && !L.kp.length ? s.noKp : '', state.cloudsFailed ? s.noCloud : ''].filter(Boolean);
   $('infotext').innerHTML = infoHtml({
     sv: s.code === 'sv', now: Date.now(), made: g?.madeFrom ?? null, valid: g?.validAt ?? null,
     kpTo: L?.kp.length ? L.kp[L.kp.length - 1].t + 3 * HOUR : null,
@@ -539,6 +559,7 @@ async function replay(id: string | null) {
   state.answer = null;
   say();
   changed();
+  if (!id && !state.live) return void refresh();
   if (state.place) { jump = true; ask('outlook', clock()); }
 }
 document.addEventListener('keydown', (e) => {
@@ -564,7 +585,8 @@ async function refresh() {
   state.live = { ...got, grid: got.grid ?? old?.grid ?? null, kp: got.kp.length ? got.kp : old?.kp ?? [] };
   if (state.replay) return;
   if (state.follow) state.t = Date.now();
-  if (state.place) ask('outlook', clock());
+  if (state.place && known()) ask('outlook', clock());
+  else if (state.place) lift(true);
   say();
   changed();
 }

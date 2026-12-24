@@ -9,11 +9,13 @@
     "dev": "vite --port 5313",
     "build": "tsc --noEmit && vite build && node pipeline/pages.ts",
     "preview": "vite preview --port 5313",
-    "test": "tsc --noEmit && node --test tests/*.test.ts"
+    "test": "tsc --noEmit && node --test tests/*.test.ts",
+    "smoke": "node tests/smoke.mjs"
   },
   "devDependencies": {
     "@fontsource-variable/schibsted-grotesk": "^5.3.1",
     "@types/node": "^26.6.12",
+    "playwright-core": "^1.66.1",
     "typescript": "^7.1.2",
     "vite": "^8.4.6"
   }

@@ -22,10 +22,8 @@ vec4 place(vec3 d) {
 `;
 
 export const fullVert = `#version 300 es
-void main() {
-  vec2 p = vec2(float((gl_VertexID << 1) & 2), float(gl_VertexID & 2));
-  gl_Position = vec4(p * 2.0 - 1.0, 0.0, 1.0);
-}`;
+layout(location = 0) in vec2 aCorner;
+void main() { gl_Position = vec4(aCorner, 0.0, 1.0); }`;
 
 export const skyFrag = `#version 300 es
 precision highp float;

@@ -1,0 +1,72 @@
+// Opens the built site on recorded data at a fixed time, checks what it says and
+// saves pictures to shots/. Needs Edge or Chrome installed.
+//   npm run build && npm run smoke
+import { mkdirSync, readFileSync } from 'node:fs';
+import { gunzipSync } from 'node:zlib';
+import { chromium } from 'playwright-core';
+import { preview } from 'vite';
+
+const fixture = (n) => gunzipSync(readFileSync(new URL(`../fixtures/${n}.gz`, import.meta.url))).toString();
+const server = await preview({ preview: { port: 5313, strictPort: true }, logLevel: 'error' });
+const args = ['--use-angle=metal', '--enable-gpu', '--ignore-gpu-blocklist'];
+const browser = await chromium.launch({ channel: 'msedge', args }).catch(() => chromium.launch({ channel: 'chrome', args }));
+mkdirSync('shots', { recursive: true });
+let bad = 0;
+const check = (ok, what) => { console.log(ok ? 'ok  ' : 'FAIL', what); if (!ok) bad++; };
+
+/** One visit with NOAA and MET Norway answered from fixtures. */
+async function visit(name, { path = '/', grid, kp, time, phone = false, act, expect, cloud = 'met-umea.json' }) {
+  const context = await browser.newContext(phone ? { viewport: { width: 390, height: 844 }, deviceScaleFactor: 2, isMobile: true, hasTouch: true } : { viewport: { width: 1440, height: 900 } });
+  const page = await context.newPage(), errors = [];
+  page.on('pageerror', (e) => errors.push(e.message));
+  page.on('console', (m) => { if (m.type() === 'error') errors.push(m.text()); });
+  await page.clock.setFixedTime(new Date(time));
+  const send = (r, body) => r.fulfill({ status: 200, contentType: 'application/json', headers: { 'access-control-allow-origin': '*' }, body });
+  await page.route('https://services.swpc.noaa.gov/**', (r) => {
+    const u = r.request().url();
+    if (u.includes('ovation')) return send(r, grid);
+    if (u.includes('forecast')) return send(r, kp);
+    if (u.includes('speed')) return send(r, '[{"proton_speed":565,"time_tag":""}]');
+    return send(r, '[{"bt":12,"bz_gsm":-4,"time_tag":""}]');
+  });
+  await page.route('https://api.met.no/**', (r) => (cloud ? send(r, fixture(cloud)) : r.fulfill({ status: 503, headers: { 'access-control-allow-origin': '*' } })));
+  await page.goto('http://localhost:5313' + path);
+  await page.waitForTimeout(6500);
+  if (act) { await act(page); await page.waitForTimeout(3400); }
+  const shot = await page.screenshot({ path: `shots/smoke-${name}.png` });
+  const said = `${await page.textContent('#headline')} ${await page.textContent('#detail')}`.trim();
+  // The scene must hold light, not an empty canvas: look at the middle of the picture.
+  const lit = await page.evaluate(async (png) => {
+    const img = new Image();
+    img.src = 'data:image/png;base64,' + png;
+    await img.decode();
+    const c = document.createElement('canvas'), w = (c.width = 200), h = (c.height = 100), g = c.getContext('2d');
+    g.drawImage(img, img.width * 0.2, img.height * 0.35, img.width * 0.6, img.height * 0.3, 0, 0, w, h);
+    return new Set(g.getImageData(0, 0, w, h).data).size;
+  }, shot.toString('base64'));
+  const quiet = errors.filter((e) => !(cloud === null && e.includes('503')));
+  check(quiet.length === 0 && lit > 8, `${name}: draws without errors (${lit} tones) ${quiet.join(' | ')}`);
+  if (expect) check(expect.test(said), `${name}: "${said}"`);
+  await context.close();
+}
+
+const steady = (from, k) => JSON.stringify(Array.from({ length: 40 }, (_, i) => ({ time_tag: new Date(Date.parse(from) + (i - 8) * 10800000).toISOString().slice(0, 19), kp: k, observed: i < 9 ? 'observed' : 'predicted', noaa_scale: null })));
+const quiet = { grid: fixture('noaa/ovation-quiet.json'), kp: steady('2021-09-11T21:00:00Z', 0.7), time: '2021-09-11T22:40:00Z', cloud: null };
+const active = { grid: fixture('noaa/ovation-active.json'), kp: fixture('noaa/kp-forecast.json'), time: '2026-12-24T05:16:00Z' };
+const storm = { grid: fixture('noaa/ovation-storm.json'), kp: steady('2026-01-20T15:00:00Z', 7.3), time: '2026-01-20T16:30:00Z', cloud: null };
+
+await visit('globe-active', active);
+await visit('globe-storm-phone', { ...storm, phone: true });
+await visit('sky-quiet-london', { ...quiet, path: '/?at=51.51,-0.13&name=London', expect: /^Not from here tonight/ });
+await visit('sky-active-umea', { ...active, path: '/?at=63.83,20.26', expect: /^Cloud will probably hide it/ });
+await visit('sky-storm-stockholm', { ...storm, path: '/?at=59.33,18.07&name=Stockholm', expect: /^Look (north|up) .*No cloud forecast/ });
+await visit('sky-storm-phone', { ...storm, path: '/?at=59.33,18.07&name=Stockholm&lang=sv', phone: true, expect: /^Titta/ });
+await visit('camera', { ...storm, path: '/?at=55.95,-3.19&name=Edinburgh', act: (p) => p.click('#camera') });
+await visit('globe-pin', { ...storm, path: '/?at=64.15,-21.94', act: (p) => p.click('#flip') });
+await visit('replay', { ...active, path: '/?at=63.83,20.26&name=Ume%C3%A5&replay=2026-01-20', expect: /^Look/ });
+await visit('sky-high-phone', { ...storm, path: '/?at=63.83,20.26', phone: true });
+await visit('place-page', { ...active, path: '/sv/platser/kiruna/', act: (p) => p.click('#about') });
+
+await browser.close();
+await server.close();
+process.exit(bad ? 1 : 0);

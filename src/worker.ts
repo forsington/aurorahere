@@ -9,6 +9,7 @@ export interface Ask {
   live: { cells: Uint8Array; validAt: number; madeFrom: number } | null;
   kp: KpStep[];
   frames: { cells: Uint8Array; validAt: number; madeFrom: number }[];
+  past: boolean;
   lat: number;
   lon: number;
   now: number; // for 'limit', the moment shown
@@ -22,11 +23,11 @@ self.onmessage = (e: MessageEvent<Ask>) => {
   const a = e.data;
   const grid = (g: { cells: Uint8Array; validAt: number; madeFrom: number }) => new Grid(g.cells, g.validAt, g.madeFrom);
   const live = a.live && grid(a.live);
-  const inp: Inputs = { lat: a.lat, lon: a.lon, now: a.now, live, kp: a.kp, clouds: a.clouds, frames: a.frames.map(grid) };
+  const inp: Inputs = { lat: a.lat, lon: a.lon, now: a.now, live, kp: a.kp, clouds: a.clouds, frames: a.frames.map(grid), past: a.past };
   let reply: Reply;
   if (a.kind === 'outlook') {
     const nights = outlook(inp);
-    reply = { id: a.id, kind: 'outlook', nights, answer: answer(nights, a.now) };
+    reply = { id: a.id, kind: 'outlook', nights, answer: answer(nights, a.past ? nights[0].start : a.now) };
   } else {
     const field = fieldAt(inp, a.now), runs: [number, number][][] = [];
     for (const north of [true, false]) {

@@ -29,7 +29,7 @@ export class Renderer {
   private dot: Prog;
   private field: WebGLTexture;
   private land: WebGLTexture;
-  private vao: Record<'none' | 'stars' | 'coast' | 'lights' | 'limit', WebGLVertexArrayObject>;
+  private vao: Record<'screen' | 'stars' | 'coast' | 'lights' | 'limit', WebGLVertexArrayObject>;
   private counts = { stars: 0, coast: 0, lights: 0, limit: [] as [number, number][] };
   private limitBuffer: WebGLBuffer;
   private dpr = 1;
@@ -43,7 +43,14 @@ export class Renderer {
     this.line = this.program(groundVert, flatFrag);
     this.dot = this.program(groundVert, pointFrag);
     const v = () => gl.createVertexArray()!;
-    this.vao = { none: v(), stars: v(), coast: v(), lights: v(), limit: v() };
+    this.vao = { screen: v(), stars: v(), coast: v(), lights: v(), limit: v() };
+    // One triangle that covers the screen.
+    gl.bindVertexArray(this.vao.screen);
+    gl.bindBuffer(gl.ARRAY_BUFFER, gl.createBuffer());
+    gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1, -1, 3, -1, -1, 3]), gl.STATIC_DRAW);
+    gl.enableVertexAttribArray(0);
+    gl.vertexAttribPointer(0, 2, gl.FLOAT, false, 0, 0);
+    gl.bindVertexArray(null);
     this.limitBuffer = gl.createBuffer()!;
     this.field = gl.createTexture()!;
     gl.bindTexture(gl.TEXTURE_2D, this.field);
@@ -190,7 +197,7 @@ export class Renderer {
     gl.uniform1f(u.uSunAlt, s.sunAlt);
     gl.uniform1f(u.uMoonGlow, s.moonGlow);
     gl.uniform1f(u.uEye, s.eye);
-    gl.bindVertexArray(this.vao.none);
+    gl.bindVertexArray(this.vao.screen);
     gl.disable(gl.BLEND);
     gl.drawArrays(gl.TRIANGLES, 0, 3);
     gl.enable(gl.BLEND);

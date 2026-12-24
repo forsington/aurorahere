@@ -24,6 +24,7 @@ export interface Marks {
   starLight: number; // 0 when the sky is too bright for figures
   limit: [number, number][][];
   floor: number; // marks stop here, above the strip
+  words: { right: number; bottom: number }; // the scale keeps clear of them
   s: Strings;
 }
 
@@ -137,18 +138,19 @@ function fists(g: CanvasRenderingContext2D, m: Marks, near: number, font: (px: n
   g.restore();
   g.strokeStyle = `rgba(232,238,246,${0.5 * near})`;
   g.lineWidth = 1;
-  let end = up;
+  let end = up, whole = true;
+  const free = (p: { x: number; y: number }) => p.y > (p.x < m.words.right + 24 ? m.words.bottom + 16 : 12);
   g.beginPath();
   if (top > 10) g.moveTo(up.x, up.y - 4);
   for (let el = 12; el <= top; el += 1) {
     const p = project(m.view, lookDir(f, az, el));
-    if (!p) break;
+    if (!p || !free(p)) { whole = false; break; }
     g.lineTo(p.x, p.y);
     end = p;
   }
   for (let el = 20; el <= top; el += 10) {
     const a = project(m.view, lookDir(f, az, el)), b = project(m.view, lookDir(f, az, el - 1));
-    if (!a || !b) break;
+    if (!a || !b || !free(a)) break;
     const d = Math.hypot(a.x - b.x, a.y - b.y) || 1, nx = ((b.y - a.y) / d) * 5, ny = ((a.x - b.x) / d) * 5;
     g.moveTo(a.x - nx, a.y - ny);
     g.lineTo(a.x + nx, a.y + ny);
@@ -158,11 +160,15 @@ function fists(g: CanvasRenderingContext2D, m: Marks, near: number, font: (px: n
   g.textAlign = 'center';
   g.fillStyle = `rgba(232,238,246,${0.9 * near})`;
   // Keep the words on the screen when the scale runs off the top.
-  if (end.y > 30) g.fillText(m.s.fists(top), end.x, end.y - 9);
-  else {
-    g.textAlign = 'left';
+  const text = m.s.fists(top), wide = g.measureText(text).width;
+  if (whole && end.y > 30) {
+    g.fillText(text, Math.min(m.w - wide / 2 - 8, Math.max(wide / 2 + 8, end.x)), end.y - 9);
+  } else {
     const p = project(m.view, lookDir(f, az, 15));
-    if (p) g.fillText(m.s.fists(top), p.x + 10, p.y);
+    if (!p) return;
+    const left = p.x + 10 + wide > m.w - 8;
+    g.textAlign = left ? 'right' : 'left';
+    g.fillText(text, p.x + (left ? -10 : 10), p.y);
   }
 }
 /** A closed hand held out with the thumb on top. `h` is its height in pixels. */

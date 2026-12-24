@@ -23,6 +23,8 @@ export interface Inputs {
   clouds: CloudStep[];
   /** In a replay: the recorded grids, in order of time. They replace live and Kp. */
   frames?: Grid[];
+  /** One past night, told with the Kp that was measured. */
+  past?: boolean;
 }
 
 /** The recorded grid at a time, eased between the two nearest. */
@@ -130,7 +132,7 @@ export function outlook(inp: Inputs): Night[] {
       .filter((s) => s.end - s.start >= HOUR || first === last)
       .slice(0, first === last ? 1 : 3);
     if (first === last) spans = [{ start: first, end: first }];
-  }
+  } else if (inp.past) spans = spans.slice(0, 1);
   else if (spans[0].start < inp.now - HOUR) spans[0].start = inp.now - HOUR; // the past needs little room
   return spans.map(({ start, end }) => {
     const slots: Slot[] = [];
@@ -182,7 +184,7 @@ export function answer(all: Night[], now: number): Answer | null {
   const w = windows[i];
   if (!w) {
     const mid = (all[i].start + all[i].end) / 2;
-    return { outcome: 'light', now: false, from: mid, to: mid, allNight: false, az: 0, el: 0, top: 0, chance: 0, cloud: null, moon: false, forecast: true, at: mid, night: i, better: null };
+    return { outcome: 'light' as const, now: false, from: mid, to: mid, allNight: false, az: 0, el: 0, top: 0, chance: 0, cloud: null, moon: false, forecast: true, at: mid, night: i, better: null };
   }
   const inside = all[i].slots.filter((s) => s.t >= w.from - STEP && s.t <= w.to);
   const mean = (pick: (s: Slot) => number) => inside.reduce((a, s) => a + pick(s), 0) / Math.max(1, inside.length);

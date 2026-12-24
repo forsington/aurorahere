@@ -204,7 +204,7 @@ function paint(n: Night): HTMLCanvasElement {
       while (i < ELEVATIONS.length - 1 && ELEVATIONS[i] < el) i++;
       const f = clamp((el - ELEVATIONS[i - 1]) / (ELEVATIONS[i] - ELEVATIONS[i - 1]), 0, 1);
       const kR = s.column[i - 1] * (1 - f) + s.column[i] * f;
-      const r = kR / need, a = 0.92 * (1 - Math.exp(-((r * 0.42) ** 0.85))) * smooth(0.12, 0.9, r) * (s.beyond ? 0.55 : 1);
+      const r = kR / need, a = Math.min(0.92, 0.17 * Math.log2(1 + r * 1.6)) * smooth(0.12, 0.9, r) * (s.beyond ? 0.55 : 1);
       const k = (y * c.width + x) * 4;
       img.data[k] = lightSky[0] * (1 - a) + 96 * a;
       img.data[k + 1] = lightSky[1] * (1 - a) + 238 * a;
