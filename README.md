@@ -80,7 +80,7 @@ The Kp from which each place first gets an answer, on a dark night without a Moo
 | Hobart | 3 | 6.5 | 7.25 | -0.75 | 4 |
 | Queenstown | 3.75 | 7 | 7.25 | -0.25 | not listed |
 
-NOAA's view line is equation 2 of [Case and others, 2016](https://doi.org/10.1002/2015SW001320), laid on the same fitted oval. The test fails if any place is more than 1.5 Kp from it, above or below. The worst miss is 1.25, both ways. [SpaceWeatherLive's list](https://www.spaceweatherlive.com/en/help/the-kp-index.html) gives the Kp for a reasonable chance with a clear view to the horizon. It is more generous than this page nearly everywhere, and does not say how it was made. For Winnipeg, Calgary and Minneapolis the two differ by up to 3.
+NOAA's view line is equation 2 of [Case and others, 2016](https://doi.org/10.1002/2015SW001320), laid on the same fitted oval. The test fails if any place is more than 1.5 Kp from it, above or below. The worst miss is 1.25, both ways. For the Finnish places below it fails at 50 points off. [SpaceWeatherLive's list](https://www.spaceweatherlive.com/en/help/the-kp-index.html) gives the Kp for a reasonable chance with a clear view to the horizon. It is more generous than this page nearly everywhere, and does not say how it was made. For Winnipeg, Calgary and Minneapolis the two differ by up to 3.
 
 Below the limit the page still says "it may show faintly" while its own chance is 0.15 or more, because the Kp forecast can be off by as much.
 
@@ -96,7 +96,7 @@ The [Finnish Meteorological Institute](https://en.ilmatieteenlaitos.fi/auroras-i
 | Helsinki | once a month, 3% | 5 | 4% | 1% |
 | Turku | once a month, 3% | 5 | 4% | 1% |
 
-This is the weakest point. The nights come out up to 45 points too many, most of all in Kuusamo, and in Kilpisjärvi 8. Matching these nights would mean leaving NOAA's rule by up to 2.5 Kp in the north, so the two sources cannot both be met with this oval. What is seen lies between the share of dark hours and the share of nights, except in Kuusamo, where it is 4 points under both. One hour of enough Kp does not make a night when people see it. The place pages say so.
+This is the weakest point. The nights come out up to 45 points too many, most of all in Kuusamo, and in Kilpisjärvi 8. Matching these nights would mean leaving NOAA's rule by up to 2.5 Kp in the north, so the two sources cannot both be met with this oval. What is seen lies between the share of dark hours and the share of nights, except in Kuusamo, where it is 4 points under both. One hour of enough Kp does not make a night when people see it. The place pages say that aurora shows on fewer nights than the count.
 
 Places well inside the oval, such as Longyearbyen, Ilulissat and Inuvik, get no limit. Kp says little there, and the page says that instead of guessing.
 

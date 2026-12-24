@@ -166,7 +166,7 @@ test('the sentence never contradicts the strip, on any night, and says which nig
         const h = s.answer(a, { ...ctx, night: () => (s === en ? 'Friday night' : 'Fredag kväll') });
         assert.match(h.headline, s === en ? /tonight|\bnow\b|rest of the night|on Friday night/ : /i natt|i kväll|\bnu\b|av natten|på fredag kväll/, `${what} | ${h.headline}`);
         const bare = `${h.headline} ${h.detail}`.replace(/\d+:\d\d/g, '0').replace(/\d+/g, 'N');
-        if (moment.includes('small') || moment.includes('dawn')) said[s.code].add(h.headline.replace(/\d\d:\d\d/g, '00:00').replace(/(Look|mot) (north|south|norr|söder|\w+(?:east|west|ost|väst))\b/, '$1 $2'));
+        if (moment.includes('small') || moment.includes('dawn')) for (const morning of [false, true]) said[s.code].add(s.answer(a, { ...ctx, morning, night: () => (s === en ? 'Friday night' : 'Fredag kväll') }).headline.replace(/\d\d:\d\d/g, '00:00').replace(/(Look|mot) (north|south|norr|söder|\w+(?:east|west|ost|väst))\b/, '$1 $2'));
         assert.doesNotMatch(bare, /undefined|NaN/);
       }
     }
