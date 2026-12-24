@@ -90,8 +90,8 @@ export class Strip {
       g.textAlign = 'left';
       font(13, 500);
       g.fillStyle = 'rgba(235,240,245,.92)';
-      g.fillText(m.names[i], b.x, 14);
       const nw = g.measureText(m.names[i]).width;
+      if (nw <= b.w + GAP - 6) g.fillText(m.names[i], b.x, 14);
       font(13);
       if (b.w > nw + g.measureText(m.tags[i]).width + 12) {
         g.fillStyle = 'rgba(200,210,220,.62)';

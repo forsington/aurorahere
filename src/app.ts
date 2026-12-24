@@ -1,7 +1,7 @@
 import '@fontsource-variable/schibsted-grotesk';
 import './style.css';
 import { config } from './config.ts';
-import { loadAssets, loadLive, loadReplay, loadReplays, metNorway, type Live, type Replay, type ReplayInfo } from './data.ts';
+import { base, loadAssets, loadLive, loadReplay, loadReplays, metNorway, type Live, type Replay, type ReplayInfo } from './data.ts';
 import { azEl, clamp, frameAt, norm, add, scale } from './core/geo.ts';
 import { lights, moonFrom, starMatrix } from './core/ephemeris.ts';
 import { cloudAt, type CloudStep } from './core/feeds.ts';
@@ -150,7 +150,7 @@ let options: Place[] = [], chosen = -1;
 input.placeholder = s.where;
 input.setAttribute('aria-label', s.where);
 
-async function go(p: Place) {
+async function go(p: Place, quiet = false) {
   state.place = p;
   state.clouds = [];
   state.cloudsFailed = false;
@@ -160,7 +160,7 @@ async function go(p: Place) {
   input.value = p.name;
   closeList();
   input.blur();
-  remember(p);
+  if (!quiet) remember(p);
   say();
   if (state.live || state.replay) ask('outlook', clock());
   // The camera swings over the place while the weather loads.
@@ -175,10 +175,10 @@ function remember(p: Place) {
   const q = new URLSearchParams(location.search);
   q.set('at', `${p.lat},${p.lon}`);
   q.set('name', p.name);
-  history.replaceState(null, '', `${location.pathname}?${q.toString().replace(/%2C/g, ',')}`);
+  history.replaceState(null, '', `${base}?${q.toString().replace(/%2C/g, ',')}`);
   try { localStorage.setItem('place', JSON.stringify(p)); } catch { /* storage may be closed */ }
 }
-async function goPoint(lat: number, lon: number, name?: string | null) {
+async function goPoint(lat: number, lon: number, name?: string | null, quiet = false) {
   lat = Math.round(lat * 100) / 100;
   lon = Math.round(lon * 100) / 100;
   let p: Place = { name: name || label(lat, lon), cc: '', lat, lon, tz: seaZone(lon) };
@@ -187,7 +187,7 @@ async function goPoint(lat: number, lon: number, name?: string | null) {
     if (n.km < 400) p = { ...p, cc: n.place.cc, tz: n.place.tz };
     if (!name && n.km < 60) p.name = n.km < 8 ? n.place.name : s.near(n.place.name);
   } catch { /* the coordinates will do */ }
-  await go(p);
+  await go(p, quiet);
 }
 const label = (lat: number, lon: number) => {
   const v = (x: number) => Math.abs(x).toFixed(1).replace('.', s.code === 'sv' ? ',' : '.') + '°';
@@ -594,7 +594,7 @@ async function start() {
   const list2 = loadReplays().then((r) => { replays = r; }).catch(() => {});
   if (params.has('replay')) { await list2; await replay(params.get('replay')!); } else await refresh();
   await assets;
-  if (at && at.length === 2 && at.every(Number.isFinite)) void goPoint(clamp(at[0], -90, 90), at[1], name);
+  if (at && at.length === 2 && at.every(Number.isFinite)) void goPoint(clamp(at[0], -90, 90), at[1], name, !params.has('at'));
   else if (saved) void go(saved);
   setInterval(() => { if (!document.hidden) void refresh(); }, 5 * MIN);
   document.addEventListener('visibilitychange', () => { if (!document.hidden && Date.now() - (state.live?.at ?? 0) > 5 * MIN) void refresh(); });

@@ -137,7 +137,7 @@ export const sv: Strings = {
   live: 'just nu',
   forecast: 'prognos',
   tonight: 'I natt',
-  morning: 'I morse',
+  morning: 'Denna morgon',
   near: (n) => `Nära ${n}`,
   compass: ['N', 'NO', 'O', 'SO', 'S', 'SV', 'V', 'NV'],
   fists: (d) => `${String(d / 10).replace('.', ',')} ${d === 10 ? 'knytnäve' : 'knytnävar'}, ${d}°`,

@@ -73,7 +73,7 @@ dialog a:hover, #tour:hover { text-decoration-color: currentColor; color: var(--
 .age { display: grid; grid-template-columns: auto 1fr auto; gap: 6px 14px; align-items: center; font-size: 14px; color: var(--soft); margin: 4px 0 10px; }
 .age i { height: 2px; background: var(--line); position: relative; border-radius: 1px; }
 .age i b { position: absolute; top: -3px; width: 8px; height: 8px; margin-left: -4px; border-radius: 50%; background: var(--ink); }
-.age .span b { height: 4px; top: -1px; margin: 0; border-radius: 2px; background: rgb(96, 238, 158); }
+.age .span b { height: 4px; top: -1px; margin: 0; border-radius: 2px; background: rgba(214, 223, 232, .6); }
 
 @media (max-width: 640px) {
   :root { --edge: 16px; }

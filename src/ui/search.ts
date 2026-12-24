@@ -1,3 +1,5 @@
+import { base } from '../data.ts';
+
 // Place names from GeoNames, loaded when the field is first used.
 export interface Place { name: string; cc: string; lat: number; lon: number; tz: string }
 interface File { zones: string[]; countries: string[]; places: [string, string | 0, number, number, number, number][] }
@@ -7,7 +9,7 @@ export const fold = (s: string) =>
   s.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/ø/g, 'o').replace(/æ/g, 'ae').replace(/ð/g, 'd').replace(/þ/g, 'th').replace(/ł/g, 'l').replace(/ß/g, 'ss');
 
 export function loadPlaces(): Promise<{ file: File; keys: string[] }> {
-  data ??= fetch(`${import.meta.env.BASE_URL}data/places.json`)
+  data ??= fetch(`${base}data/places.json`)
     .then((r) => { if (!r.ok) throw new Error('places ' + r.status); return r.json() as Promise<File>; })
     .then((file) => ({ file, keys: file.places.map((p) => fold(p[0]) + (p[1] ? '|' + fold(p[1]) : '')) }));
   data.catch(() => { data = null; });

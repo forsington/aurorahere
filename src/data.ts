@@ -3,7 +3,8 @@ import { parseKp, parseMetNorway, type CloudStep, type KpStep } from './core/fee
 import { Grid, LATS, LONS, parseOvation } from './core/ovation.ts';
 import type { Assets } from './view/renderer.ts';
 
-const base = import.meta.env.BASE_URL;
+/** The site's own root. Pages for single places sit two or three folders down. */
+export const base = new URL(document.documentElement.dataset.root ?? './', location.href).href;
 
 async function get(url: string): Promise<Response> {
   const r = await fetch(url, { signal: AbortSignal.timeout(20000) });
