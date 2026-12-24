@@ -7,15 +7,15 @@ import { KpOval } from '../src/core/oval.ts';
 import { Grid, parseOvation } from '../src/core/ovation.ts';
 import { frameAt } from '../src/core/geo.ts';
 import { glow } from '../src/core/sky.ts';
-import { brief, evening, quarter, word, type Clock } from '../src/ui/nights.ts';
-import { en, sv, type Telling } from '../src/ui/strings.ts';
+import { brief, evening, minute, quarter, word, type Clock } from '../src/ui/nights.ts';
+import { en, lightsOf, sv, type Telling } from '../src/ui/strings.ts';
 import { REFERENCES } from './places.ts';
 import { json } from './helpers.ts';
 
 const T = Date.parse('2026-12-24T17:00:00Z');
 const steady = (kp: number): KpStep[] => Array.from({ length: 40 }, (_, i) => ({ t: T - 24 * HOUR + i * 3 * HOUR, kp, forecast: i > 8 }));
 const at = (lat: number, lon: number, kp: number, more: Partial<Inputs> = {}): Inputs => ({ lat, lon, now: T, live: null, kp: steady(kp), clouds: [], ...more });
-const ctx: Telling = { time: (t) => new Date(quarter(t)).toISOString().slice(11, 16), night: () => 'Friday night', word: (i) => (i ? 'day' : 'tonight'), past: false };
+const ctx: Telling = { time: (t) => new Date(quarter(t)).toISOString().slice(11, 16), night: () => 'Friday night', word: (i) => (i ? 'day' : 'tonight'), past: false, south: false };
 const tell = (inp: Inputs) => answer(outlook(inp), inp.now)!;
 
 test('Kp and cloud files are read', () => {
@@ -244,7 +244,7 @@ test('by the clock at the place: today never goes by the name of its day, and on
     for (const s of [en, sv]) {
       const f = (o: Intl.DateTimeFormatOptions, t: number) => new Intl.DateTimeFormat(s.locale, { timeZone: zone, ...o }).format(t);
       const time = (t: number) => f({ hour: '2-digit', minute: '2-digit', hourCycle: 'h23' }, quarter(t)), clock: Clock = (t) => ({ hour: Number(f({ hour: '2-digit', hourCycle: 'h23' }, t).slice(0, 2)), date: f({ day: 'numeric', month: 'long' }, t) });
-      const { headline, detail } = s.answer(a, { time, past: false, word: (i) => word(all[i], now, clock), night: (i) => { const d = f({ weekday: 'long' }, evening(all[i])); return s === en ? `${d} night` : `${d[0].toUpperCase()}${d.slice(1)} kväll`; } });
+      const { headline, detail } = s.answer(a, { time, past: false, south: lat < 0, word: (i) => word(all[i], now, clock), night: (i) => { const d = f({ weekday: 'long' }, evening(all[i])); return s === en ? `${d} night` : `${d[0].toUpperCase()}${d.slice(1)} kväll`; } });
       const text = `${headline} ${detail}`, hour = clock(now).hour, today = f({ weekday: 'long' }, now), what = `${place} ${time(now)}: ${text}`;
       if (process.env.WALK && q % 2 === 0) console.log(what);
       assert.doesNotMatch(text, /undefined/);
@@ -298,6 +298,7 @@ test('times are told to the quarter, and less than half an hour as one time', ()
   const m = (x: string) => day(`2026-12-24T${x}:00Z`);
   assert.equal(ctx.time(m('16:35')), '16:30');
   assert.equal(ctx.time(m('16:38')), '16:45');
+  assert.equal(new Date(minute(m('17:52') + 20000)).toISOString().slice(11, 16), '17:52', 'the stamp of a file keeps its minute');
   assert.ok(brief(m('02:15'), m('02:30')) && brief(m('02:08'), m('02:37')) && !brief(m('02:15'), m('02:45')));
 });
 
@@ -372,8 +373,9 @@ test('both languages fill every string and leave nothing undefined', () => {
   for (const s of [en, sv]) {
     for (const outcome of ['unknown', 'light', 'none', 'inside', 'camera', 'faint', 'low', 'high', 'overhead'] as const) for (const cloud of ['clear', 'some', null] as const) for (const flag of [true, false]) {
       const a = { outcome, hidden: flag, spell: flag ? 3 : null, gap: flag && cloud ? { from: 1, to: cloud === 'some' ? 2 : 9e6, at: 1, now: cloud === 'some', chance: 0.2, clear: cloud === 'some' } : null, doubt: !flag && cloud ? (cloud === 'some' ? 'moon' as const : 'faint' as const) : null, missed: flag, drowned: flag, now: !flag, from: 1, to: flag ? 2 : 9e6, az: 340, el: 12, top: 40, chance: 0.6, cloud, moon: true, at: 1, night: 0, better: flag ? 1 : null, betterClear: flag, rest: null, late: flag, weak: !flag };
-      for (const morning of [true, false]) for (const past of [true, false]) for (const rest of [null, 'cloud', 'nothing'] as const) {
-        const { headline, detail } = s.answer({ ...a, rest, night: rest ? 1 : 0 }, { ...ctx, word: (i) => (morning ? (i ? 'tonight' : 'morning') : i ? 'day' : 'tonight'), past }), all = `${headline} ${detail}`;
+      for (const south of [true, false]) for (const morning of [true, false]) for (const past of [true, false]) for (const rest of [null, 'cloud', 'nothing'] as const) {
+        const { headline, detail } = s.answer({ ...a, rest, night: rest ? 1 : 0 }, { ...ctx, word: (i) => (morning ? (i ? 'tonight' : 'morning') : i ? 'day' : 'tonight'), past, south }), all = `${headline} ${detail}`;
+        for (const wrong of Object.values(lightsOf(!south))) assert.ok(!`${all} ${s.tours('X', 'NZ', south)}`.toLowerCase().includes(wrong), all);
         assert.ok(headline.endsWith('.') && !/undefined|NaN|false|null|  /.test(all), all);
       }
     }

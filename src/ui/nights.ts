@@ -1,7 +1,9 @@
 // What a night is called, by the clock of the one who reads.
 import { HOUR, MIN, type Night } from '../core/outlook.ts';
 
-/** Every time the page shows is a quarter of an hour: the forecast knows no better. */
+// Two kinds of time. What is forecast is told to the quarter of an hour, since the
+// forecast knows no better. What is stamped on a file keeps the minute the file states.
+export const minute = (t: number) => Math.round(t / MIN) * MIN;
 export const quarter = (t: number) => Math.round(t / (15 * MIN)) * 15 * MIN;
 /** Less than half an hour is told as one time, not as a range. */
 export const brief = (from: number, to: number) => Math.min(to - from, quarter(to) - quarter(from)) < 30 * MIN;

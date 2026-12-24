@@ -2,10 +2,12 @@
 import { config } from '../config.ts';
 import { base } from '../data.ts';
 import { FITTED_GRIDS } from '../core/oval-fit.ts';
+import { lightsOf } from './strings.ts';
 
 export interface Age { name: string; from: number; to: number; at: number }
 export interface Facts {
   sv: boolean;
+  south: boolean; // the place lies south of the equator
   now: number;
   made: number | null; // when the solar wind behind the grid was measured
   valid: number | null;
@@ -24,7 +26,7 @@ const HOUR = 3600000;
 const a = (href: string, text: string) => `<a href="${href}" target="_blank" rel="noopener">${text}</a>`;
 
 export function infoHtml(f: Facts): string {
-  const L = (en: string, sv: string) => (f.sv ? sv : en);
+  const L = (en: string, sv: string) => (f.sv ? sv : en), sken = lightsOf(f.south).sv;
   const lo = f.now - 12 * HOUR, hi = f.now + 72 * HOUR;
   const at = (t: number) => Math.min(100, Math.max(0, ((t - lo) / (hi - lo)) * 100));
   /** Hours up to two days, then days. */
@@ -52,19 +54,19 @@ ${rows && !f.replay ? `<div class="age">${rows}</div>` : ''}
 <h3>${L('Modelled', 'Beräknat')}</h3>
 <p>${L(
     'NOAA’s OVATION model turns the solar wind into a map of the aurora 30 to 90 minutes ahead. How bright the aurora is, and above which places, comes from there. The light is set at the heights aurora usually has, about 90 to 330 km, and followed through the air to where you stand: that gives how high it looks.',
-    'NOAA:s modell OVATION gör om solvinden till en karta över norrskenet 30 till 90 minuter framåt. Hur starkt norrskenet lyser, och över vilka platser, kommer därifrån. Ljuset läggs på de höjder norrsken brukar ha, ungefär 90 till 330 km, och följs genom luften till där du står: det ger hur högt upp det syns.')}</p>
+    `NOAA:s modell OVATION gör om solvinden till en karta över ${sken}et 30 till 90 minuter framåt. Hur starkt ${sken}et lyser, och över vilka platser, kommer därifrån. Ljuset läggs på de höjder ${sken} brukar ha, ungefär 90 till 330 km, och följs genom luften till där du står: det ger hur högt upp det syns.`)}</p>
 <p id="curtains">${L('The curtains and rays are drawn, to show how the light usually gathers. How bright the sky is and where comes from NOAA. Where each curtain stands is not known.', 'Draperierna och strålarna är tecknade, för att visa hur ljuset brukar samlas. Hur starkt himlen lyser, och var, kommer från NOAA. Var varje draperi står är inte känt.')}</p>
 <p><button type="button" id="average" class="switch" role="switch" aria-checked="${!f.structure}"><i></i>${L('Show the plain average', 'Visa bara medelvärdet')}</button></p>
 <h3>${L('How far to trust it', 'Hur säkert det är')}</h3>
 <p>${L(
     'The chance has not been tested against sightings. It is the model’s own estimate: good, fair, slim or hardly any. “Look” means a fair or good chance, and that the light reaches the faintest the eye can see over at least 40% of the sky. The 40% is not physics: it is fitted to NOAA’s own line for how far away aurora can be seen.',
-    'Chansen är inte prövad mot observationer. Den är modellens egen uppskattning: god, viss, liten eller knappt någon. ”Titta” betyder att chansen är viss eller god, och att ljuset når det svagaste ögat kan se över minst 40 % av himlen. De 40 procenten är inte fysik: de är anpassade till NOAA:s egen linje för hur långt bort norrsken kan ses.')}</p>
+    `Chansen är inte prövad mot observationer. Den är modellens egen uppskattning: god, viss, liten eller knappt någon. ”Titta” betyder att chansen är viss eller god, och att ljuset når det svagaste ögat kan se över minst 40 % av himlen. De 40 procenten är inte fysik: de är anpassade till NOAA:s egen linje för hur långt bort ${sken} kan ses.`)}</p>
 <p>${L(
     'It errs both ways. In central and southern Scandinavia and most of North America it says “look” at a Kp up to about one and a half steps lower than NOAA’s line. In the far north, and low over a free horizon further south, it can miss faint aurora that people do see. In northern Finland it promises too many nights: 90 in a hundred in Levi, where the Finnish Meteorological Institute says about 50.',
-    'Den slår fel åt båda hållen. I mellersta och södra Skandinavien och i större delen av Nordamerika säger den ”titta” vid ett Kp som är upp till ungefär ett och ett halvt steg lägre än NOAA:s linje. Längst i norr, och lågt över en fri horisont längre söderut, kan den missa svagt norrsken som folk faktiskt ser. I norra Finland lovar den för många nätter: 90 av hundra i Levi, där Meteorologiska institutet i Finland säger ungefär 50.')}</p>
+    'Den slår fel åt båda hållen. I mellersta och södra Skandinavien och i större delen av Nordamerika säger den ”titta” vid ett Kp som är upp till ungefär ett och ett halvt steg lägre än NOAA:s linje. Längst i norr, och lågt över en fri horisont längre söderut, kan den missa svagt ljus som folk faktiskt ser. I norra Finland lovar den för många nätter: 90 av hundra i Levi, där Meteorologiska institutet i Finland säger ungefär 50.')}</p>
 <p>${L(
     'Your horizon is taken as flat and your site as dark: street light hides faint aurora. Inside the auroral oval, as in Svalbard, neither Kp nor the map says much, and the page says so.',
-    'Horisonten räknas som platt och platsen som mörk: gatljus döljer svagt norrsken. Innanför norrskensovalen, som på Svalbard, säger varken Kp eller kartan särskilt mycket, och då står det så.')}</p>
+    `Horisonten räknas som platt och platsen som mörk: gatljus döljer svagt ${sken}. Innanför ovalen, som på Svalbard, säger varken Kp eller kartan särskilt mycket, och då står det så.`)}</p>
 <h3>${L('Forecast', 'Prognos')}</h3>
 <p>${L(
     `From one hour ahead NOAA’s map gives way to its Kp forecast, and beyond two hours there is only that. The oval for each Kp comes from a fit to ${FITTED_GRIDS} of NOAA’s own past maps, in approximate magnetic coordinates (a centred dipole). The chance allows for Kp being off by about one step, which is an assumption, and for cloud. Kp forecasts for the third night are often wrong.`,
@@ -74,7 +76,7 @@ ${rows && !f.replay ? `<div class="age">${rows}</div>` : ''}
 <p>${L('A fist held out at arm’s length is about 10 degrees high.', 'En knytnäve på rak arm är ungefär 10 grader hög.')}</p>
 <h3>${L('Sources', 'Källor')}</h3>
 <ul>
-<li>${L('Aurora, solar wind and Kp', 'Norrsken, solvind och Kp')}: ${a('https://www.spaceweather.gov/products/aurora-30-minute-forecast', 'NOAA Space Weather Prediction Center')}</li>
+<li>${L('Aurora, solar wind and Kp', `${sken[0].toUpperCase()}${sken.slice(1)}, solvind och Kp`)}: ${a('https://www.spaceweather.gov/products/aurora-30-minute-forecast', 'NOAA Space Weather Prediction Center')}</li>
 <li>${L('Cloud', 'Moln')}: ${a('https://api.met.no/', 'MET Norway')}, ${a('https://creativecommons.org/licenses/by/4.0/', 'CC BY 4.0')}</li>
 <li>${L('Earth’s magnetic field', 'Jordens magnetfält')}: ${a('https://doi.org/10.5281/zenodo.14012302', 'IGRF-14')}, IAGA</li>
 <li>${L('Past Kp', 'Tidigare Kp')}: ${a('https://kp.gfz.de/', 'GFZ Helmholtz Centre')}, CC BY 4.0</li>
@@ -83,7 +85,7 @@ ${rows && !f.replay ? `<div class="age">${rows}</div>` : ''}
 <li>${L('Stars', 'Stjärnor')}: ${a('https://www.wikidata.org/', 'Wikidata')}, CC0</li>
 <li>${L('The storm of 20 January 2026: NOAA’s file, kept by the', 'Stormen den 20 januari 2026: NOAA:s fil, sparad av')} ${a('https://web.archive.org/', 'Internet Archive')}</li>
 </ul>
-${import.meta.env.PROD ? `<p>${L(`<a href="${base}places/">Aurora by place</a>`, `<a href="${base}sv/platser/">Norrsken ort för ort</a>`)}</p>\n` : ''}<p>${L('This site is not made or endorsed by NOAA or MET Norway. Your position, rounded to about a kilometre, is sent to MET Norway to fetch the cloud forecast. MET Norway stores it with your IP address. Otherwise the place is kept only in this browser and in the page’s address.',
+${import.meta.env.PROD ? `<p>${L(`<a href="${base}places/">Aurora by place</a>`, `<a href="${base}sv/platser/">Ort för ort</a>`)}</p>\n` : ''}<p>${L('This site is not made or endorsed by NOAA or MET Norway. Your position, rounded to about a kilometre, is sent to MET Norway to fetch the cloud forecast. MET Norway stores it with your IP address. Otherwise the place is kept only in this browser and in the page’s address.',
     'Sidan är inte gjord eller godkänd av NOAA eller MET Norway. Din position, avrundad till ungefär en kilometer, skickas till MET Norway för att hämta molnprognosen. MET Norway sparar den tillsammans med din IP-adress. I övrigt finns platsen bara i din webbläsare och i sidans adress.')}</p>
 ${config.supportUrl ? `<p><a href="${config.supportUrl}" target="_blank" rel="noopener">${L('Support this site', 'Stöd sidan')}</a></p>` : ''}`;
 }

@@ -14,7 +14,7 @@ import { drawMarks } from './ui/overlay.ts';
 import { Strip } from './ui/strip.ts';
 import { find, isCalled, loadPlaces, nearest, type Place } from './ui/search.ts';
 import { infoHtml } from './ui/info.ts';
-import { evening, quarter, word, type Clock } from './ui/nights.ts';
+import { evening, minute, quarter, word, type Clock } from './ui/nights.ts';
 import { pick, type Said } from './ui/strings.ts';
 import type { Ask, Reply } from './worker.ts';
 
@@ -60,7 +60,8 @@ const zone = () => state.place?.tz ?? Intl.DateTimeFormat().resolvedOptions().ti
 const fmt = (o: Intl.DateTimeFormatOptions) => {
   try { return new Intl.DateTimeFormat(s.locale, { timeZone: zone(), ...o }); } catch { return new Intl.DateTimeFormat(s.locale, { timeZone: 'UTC', ...o }); }
 };
-const hm = (t: number) => fmt({ hour: '2-digit', minute: '2-digit', hourCycle: 'h23' }).format(quarter(t));
+const hhmm = (t: number) => fmt({ hour: '2-digit', minute: '2-digit', hourCycle: 'h23' }).format(t);
+const hm = (t: number) => hhmm(quarter(t));
 const longDate = (t: number) => fmt({ day: 'numeric', month: 'long', year: 'numeric' }).format(t);
 const cap = (x: string) => x[0].toUpperCase() + x.slice(1);
 const place: Clock = (t) => ({ hour: Number(fmt({ hour: '2-digit', hourCycle: 'h23' }).format(t).slice(0, 2)), date: longDate(t) });
@@ -89,11 +90,13 @@ function shortName(i: number): string {
   return w === 'morning' ? s.dawn : w === 'tonight' ? s.tonight : cap(fmt({ weekday: 'short' }).format(evening(n)));
 }
 
-const when = (t: number): [string, string] => [longDate(t), hm(t)];
+/** The stamp of a file, and a moment that is forecast. */
+const stamped = (t: number): [string, string] => [longDate(t), hhmm(minute(t))];
+const foreseen = (t: number): [string, string] => [longDate(quarter(t)), hm(t)];
 /** With no data that speaks for now: is NOAA silent, or is what it sends old? */
 function down(): Said {
   const L = state.live, newest = Math.max(L?.grid?.validAt ?? 0, kpMeasuredTo(L?.kp ?? []) ?? 0);
-  return newest ? s.stale(...when(newest)) : s.down;
+  return newest ? s.stale(...stamped(newest)) : s.down;
 }
 /** What is missing or older than its limit, in the order it matters. Several old ones share a sentence. */
 function gaps(): string[] {
@@ -103,14 +106,14 @@ function gaps(): string[] {
   if (!L.kp.length) out.push(s.noKp);
   else {
     if (!L.grid) out.push(s.noGrid);
-    else if (Math.abs(now - L.grid.validAt) > LIMITS.map) old.push([s.oldNames.map, L.grid.validAt, s.oldGrid(...when(L.grid.validAt))]);
-    if (to !== null && now - to > LIMITS.kp) old.push([s.oldNames.kp, to, s.oldKp(...when(to))]);
+    else if (Math.abs(now - L.grid.validAt) > LIMITS.map) old.push([s.oldNames.map, L.grid.validAt, s.oldGrid(...stamped(L.grid.validAt))]);
+    if (to !== null && now - to > LIMITS.kp) old.push([s.oldNames.kp, to, s.oldKp(...stamped(to))]);
   }
   const cloud = state.clouds[0]?.t;
   if (state.place && state.cloudsFailed && cloud === undefined) out.push(s.noCloud);
-  else if (cloud !== undefined && now - cloud > LIMITS.cloud) old.push([s.oldNames.cloud, cloud, s.oldCloud(...when(cloud))]);
+  else if (cloud !== undefined && now - cloud > LIMITS.cloud) old.push([s.oldNames.cloud, cloud, s.oldCloud(...stamped(cloud))]);
   if (old.length === 1) out.push(old[0][2]);
-  else if (old.length) out.push(s.old(old.map(([name, t]) => `${name} ${s.since(...when(t))}`), old[0][0] === s.oldNames.map));
+  else if (old.length) out.push(s.old(old.map(([name, t]) => `${name} ${s.since(...stamped(t))}`), old[0][0] === s.oldNames.map));
   return out;
 }
 
@@ -122,7 +125,7 @@ function say() {
   if (state.waiting && !state.live && !state.replay) said = { ...s.waiting };
   else if (state.live && !known()) said = { ...down() };
   else if (on && a) {
-    said = s.answer(a, { time: hm, night: dayName, word: nightWord, past: !!state.replay });
+    said = s.answer(a, { time: hm, night: dayName, word: nightWord, past: !!state.replay, south: state.place!.lat < 0 });
     if (a.outcome === 'light' && !state.replay) {
       const d = nextDark(state.place!.lat, state.place!.lon, state.t);
       if (d) said.detail = s.darkFrom(fmt({ day: 'numeric', month: 'long' }).format(d));
@@ -149,12 +152,12 @@ function say() {
   $('sight').hidden = !(on && state.sky);
   const link = on ? config.tours[state.place!.cc] : '';
   $<HTMLAnchorElement>('tour').hidden = !link;
-  if (link) { $<HTMLAnchorElement>('tour').href = link; $('tour').textContent = s.tours(regions.of(state.place!.cc) ?? '', state.place!.cc); }
+  if (link) { $<HTMLAnchorElement>('tour').href = link; $('tour').textContent = s.tours(regions.of(state.place!.cc) ?? '', state.place!.cc, state.place!.lat < 0); }
   // The globe always says which moment it shows, with the date, and where that comes from.
-  const L = state.live, t = state.t;
+  const L = state.live, t = state.t, nearest = (g: Grid[], at: number) => g.reduce((a, x) => (Math.abs(x.validAt - at) < Math.abs(a.validAt - at) ? x : a));
   const stamp = document.body.classList.contains('nights') || !known() ? ''
-    : state.replay ? s.replayTime(...when(t))
-      : L?.grid && liveShare(t, L.grid.validAt) > 0.5 ? s.mapTime(...when(L.grid.validAt)) : s.modelTime(...when(t));
+    : state.replay ? s.replayTime(...stamped(nearest(state.replay.grids, t).validAt))
+      : L?.grid && liveShare(t, L.grid.validAt) > 0.5 ? s.mapTime(...stamped(L.grid.validAt)) : s.modelTime(...foreseen(t));
   $('stamp').textContent = stamp;
   sayTime();
   if (document.activeElement !== input) input.value = state.place?.name ?? '';
@@ -721,11 +724,11 @@ $('shut').setAttribute('aria-label', s.close);
 function openInfo(at?: string) {
   const L = state.live, g = L?.grid;
   $('infotext').innerHTML = infoHtml({
-    sv: s.code === 'sv', now: Date.now(), made: g?.madeFrom ?? null, valid: g?.validAt ?? null,
+    sv: s.code === 'sv', south: (state.place?.lat ?? 0) < 0, now: Date.now(), made: g?.madeFrom ?? null, valid: g?.validAt ?? null,
     kpTo: L?.kp.length ? L.kp[L.kp.length - 1].t + 3 * HOUR : null,
     cloudFrom: state.clouds[0]?.t ?? null, cloudTo: state.clouds[state.clouds.length - 1]?.t ?? null,
     speed: L?.speed ?? null, bz: L?.bz ?? null, replay: !!state.replay, structure: state.structure,
-    notes: known() ? gaps() : [Object.values(down()).join(' ')], date: (t) => when(t).join(', '),
+    notes: known() ? gaps() : [Object.values(down()).join(' ')], date: (t) => stamped(t).join(', '),
   });
   $('average').addEventListener('click', () => {
     state.structure = !state.structure;

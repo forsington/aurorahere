@@ -134,7 +134,13 @@ const quiet = { grid: fixture('noaa/ovation-quiet.json'), kp: steady('2021-09-11
 const active = { grid: fixture('noaa/ovation-active.json'), kp: fixture('noaa/kp-forecast.json'), time: '2026-12-24T05:16:00Z' };
 const storm = { grid: fixture('noaa/ovation-storm.json'), kp: steady('2026-01-20T15:00:00Z', 7.3), time: '2026-01-20T16:30:00Z', cloud: null };
 
-await visit('globe-active', active);
+// The stamp of a file keeps the minute the file states; the forecast is told to the quarter.
+const stated = new Date(JSON.parse(active.grid)['Forecast Time']).toISOString().slice(11, 16);
+await visit('globe-active', { ...active, then: async (p) => {
+  const stamp = await p.textContent('#stamp');
+  const local = await p.evaluate((t) => new Date(t).toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' }), JSON.parse(active.grid)['Forecast Time']);
+  check(stamp.endsWith(`, ${local}`), `globe-active: "${stamp}", the file says ${stated} UTC`);
+} });
 await visit('globe-storm-phone', { ...storm, phone: true });
 await visit('sky-quiet-london', { ...quiet, path: '/?at=51.51,-0.13&name=London', expect: /^(Not from here|Probably too faint for the eye) tonight/ });
 await visit('sky-active-umea', { ...active, path: '/?at=63.83,20.26', expect: /^Cloud will probably hide it/ });
@@ -172,7 +178,7 @@ await visit('list-to-place', { ...active, path: '/places/', act: async (p) => {
 const at = (time) => ({ ...active, time });
 await visit('noaa-down-globe', { ...active, noaa: 'down', expect: /^NOAA is not answering/ });
 await visit('noaa-down-place', { ...active, noaa: 'down', path: '/?at=69.65,18.96', expect: /^NOAA is not answering/ });
-await visit('map-6-hours-old', { ...at('2026-12-24T11:30:00Z'), path: '/?at=69.65,18.96&name=Troms%C3%B8', expect: /Some of this is old: NOAA’s map from 24 December 2026, 07:00, the cloud forecast from 24 December 2026, 06:00/ });
+await visit('map-6-hours-old', { ...at('2026-12-24T11:30:00Z'), path: '/?at=69.65,18.96&name=Troms%C3%B8', expect: new RegExp(`Some of this is old: NOAA’s map from 24 December 2026, ${String(Number(stated.slice(0, 2)) + 1).padStart(2, '0')}${stated.slice(2)}, the cloud forecast from 24 December 2026, 06:00`) });
 await visit('map-6-hours-old-globe', { ...at('2026-12-24T11:30:00Z'), then: async (p) => {
   const stamp = await p.textContent('#stamp');
   check(/^From NOAA’s Kp forecast for 24 December 2026, /.test(stamp), `map-6-hours-old-globe: "${stamp}"`);
@@ -238,6 +244,15 @@ await visit('minor-storm-oslo', { ...at('2027-01-07T21:30:00Z'), cloud: null, kp
 // In the morning the coming night is tonight.
 for (const [lang, expect] of [['en', /^Nothing more for the eye this morning\. Look up tonight, /], ['sv', /^Inget mer för ögat nu på morgonen\. Titta uppåt i kväll, /]]) {
   await visit(`morning-${lang}`, { ...at('2027-01-07T06:45:00Z'), cloud: null, kp: steady('2027-01-07T06:00:00Z', 3), path: `/?at=69.65,18.96&name=Troms%C3%B8&lang=${lang}`, expect });
+}
+
+// The lights are named after the hemisphere, in the sentence and in the panel.
+for (const [name, where, path, wrong, right] of [['hobart', -42.88, '147.33', /norrsken|northern lights/i, /sydsken/i], ['kiruna', 67.86, '20.23', /sydsken|southern lights/i, /norrsken/i]]) for (const lang of ['sv', 'en']) {
+  await visit(`${name}-${lang}`, { ...at('2027-01-07T14:00:00Z'), cloud: null, kp: steady('2027-01-07T12:00:00Z', 1), path: `/?at=${where},${path}&lang=${lang}`, then: async (p) => {
+    await p.click('#about');
+    const text = await p.evaluate(() => document.title + document.body.innerText + document.body.innerHTML);
+    check(!wrong.test(text) && (lang === 'en' || right.test(text)), `${name}-${lang}: ${(await p.textContent('#detail')).slice(0, 90)}`);
+  } });
 }
 
 // Nothing is drawn while nothing in view moves.
