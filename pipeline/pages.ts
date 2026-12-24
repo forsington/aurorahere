@@ -61,11 +61,11 @@ function words(p: P, x: Row, sv: boolean) {
       out.push(first.kp <= 1 ? `Från ${n} är norrskenet starkt nog för ögat redan när Kp är lågt.` : `Från ${n} är norrskenet starkt nog för ögat från ungefär Kp ${num(first.kp)}.`);
       if (above !== null && above <= first.kp) out.push('Då når det högt upp på himlen.');
       else out.push(`Då står det omkring ${fives(first.el)} grader upp i ${way(first.az)}.${above !== null ? ` Från ungefär Kp ${num(above)} når det rakt över dig.` : ' Rakt över dig når det inte ens vid Kp 9.'}`);
-      if (nights) out.push(`Åren ${range[0]} till ${range[1]} var Kp så högt under ${share(nights.all, true)} mörka nätter. Bästa året var ${nights.high[0]}, med ${share(nights.high[1], false)}, och sämsta ${nights.low[0]}, med ${share(nights.low[1], false)}. Moln och månljus är inte medräknade.`);
-      if (five && first.kp < 5) out.push(`I en mindre geomagnetisk storm, Kp 5, är det starkast omkring ${fives(five.el)} grader upp i ${way(five.az)}${five.top > five.el + 10 ? ` och når ${five.top >= 80 ? 'ända upp rakt över dig' : `upp till ${fives(five.top)} grader`}` : ''}.`);
+      if (nights) out.push(`Åren ${range[0]} till ${range[1]} var Kp så högt under ${share(nights.all, true)} mörka nätter. Bästa året var ${nights.high[0]}, med ${share(nights.high[1], false)}, och det sämsta ${nights.low[0]}, med ${share(nights.low[1], false)}. Moln och månljus är inte medräknade.`);
+      if (five && first.kp < 5) out.push(`I en mindre geomagnetisk storm, Kp 5, är det starkast omkring ${fives(five.el)} grader upp i ${way(five.az)}${five.top > five.el + 10 ? ` och ${five.top >= 80 ? 'sträcker sig ända upp rakt över dig' : `når upp till ${fives(five.top)} grader`}` : ''}.`);
     }
     out.push(`Mörkt nog är det ungefär ${num(winter)} timmar per natt vid midvinter och ${num(equinox)} vid vårdagjämningen. ${season ? `Mellan ungefär ${season[0]} och ${season[1]} är himlen för ljus.` : 'Även mitt i sommaren blir det mörkt nog en stund.'}`);
-    out.push(`${n} ligger på magnetisk latitud ${num(Number(mag))} grader, vilket betyder mer än den vanliga latituden.`);
+    out.push(`${n} ligger på magnetisk latitud ${num(Number(mag))} grader. För norrsken spelar den större roll än den vanliga latituden.`);
     return { title: `Norrsken ${island(p.name) ? 'på' : 'i'} ${p.name} i natt: vart du ska titta och hur högt`, desc: desc(out), head: `Norrsken ${at}`, short: called, out };
   }
   const which = south ? 'southern lights' : 'northern lights';

@@ -73,6 +73,7 @@ ${rows && !f.replay ? `<div class="age">${rows}</div>` : ''}
 <ul>
 <li>${L('Aurora, solar wind and Kp', 'Norrsken, solvind och Kp')}: ${a('https://www.spaceweather.gov/products/aurora-30-minute-forecast', 'NOAA Space Weather Prediction Center')}</li>
 <li>${L('Cloud', 'Moln')}: ${a('https://api.met.no/', 'MET Norway')}, ${a('https://creativecommons.org/licenses/by/4.0/', 'CC BY 4.0')}</li>
+<li>${L('Earth’s magnetic field', 'Jordens magnetfält')}: ${a('https://doi.org/10.5281/zenodo.14012302', 'IGRF-14')}, IAGA</li>
 <li>${L('Past Kp', 'Tidigare Kp')}: ${a('https://kp.gfz.de/', 'GFZ Helmholtz Centre')}, CC BY 4.0</li>
 <li>${L('Places', 'Orter')}: ${a('https://www.geonames.org/', 'GeoNames')}, CC BY 4.0</li>
 <li>${L('Coastlines', 'Kustlinjer')}: ${a('https://www.naturalearthdata.com/', 'Natural Earth')}</li>

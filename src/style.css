@@ -69,6 +69,8 @@ body.nights #strip { visibility: visible; }
 dialog { margin: 0 0 0 auto; height: 100dvh; max-height: none; width: min(460px, 100vw); max-width: none; border: 0; padding: 26px 28px 40px; color: var(--ink); background: rgba(13, 17, 23, .97); overflow-y: auto; overscroll-behavior: contain; }
 dialog::backdrop { background: rgba(3, 5, 8, .45); }
 #shut { position: absolute; top: 16px; right: 16px; }
+#infotext h2 { margin-top: 30px; }
+#facts:empty + #infotext h2 { margin-top: 0; }
 dialog h2 { font-size: 21px; font-weight: 560; letter-spacing: -.01em; margin: 0 40px 14px 0; }
 dialog h3 { font-size: 15px; font-weight: 600; margin: 24px 0 6px; }
 dialog p, dialog li { font-size: 15px; line-height: 1.5; color: var(--soft); margin: 0 0 8px; }
@@ -87,6 +89,7 @@ dialog a:hover, #tour:hover, #more:hover { text-decoration-color: currentColor; 
 .switch[aria-checked="true"] i::after { transform: translateX(12px); }
 
 #headline, #detail { width: fit-content; }
+body.start #headline { margin-top: 20px; }
 
 @media (max-width: 640px) {
   :root { --edge: 16px; }

@@ -36,23 +36,75 @@ The info button says what is measured, what is modelled and what is forecast.
 | The same, blurred over 20 degrees, in 90 of 100 directions | 0.89 to 1.23 times the model | `npm run smoke` |
 | Equator-side edge of the fitted oval at Kp 3, 5, 7 and 9, in magnetic latitude | 59.5, 56.6, 53.1 and 49.0 degrees. NOAA's rule of thumb says 60, 56, 52 and 48 | `uv run pipeline/fit_oval.py` |
 
-How far away the aurora can be seen comes out 5.5 to 8.5 degrees of latitude further than NOAA's view line, on two active maps (`npm test` prints both). A [study of sightings](https://doi.org/10.1002/2015SW001320) found NOAA's line too cautious, but this one may be too generous.
+The checks that came out worse:
+
+- Over 10 degrees instead of 20, the drawn curtains are as far off the model as 0.69 to 1.59 times. That is what gathering light into curtains does. Measured once, before the last changes to the drawing.
+- The plain sky in the browser is within 4, 13 and 5% of the reference calculation in 95 of 100 directions. The test first allowed 10%. It now allows 15, because of Edinburgh.
+- At Kp 1 the fitted oval ends at 61.8 degrees, where NOAA says 64. In every group of Kp the fitted value is below NOAA's mean, by 8 to 16%.
+- On eleven of NOAA's maps from the morning of 24 December 2026, the northern aurora held 13 to 99 GW. The Kp model gave 21 to 52 GW for the same hours. Kp is a three-hour figure and misses single bursts and lulls.
+- Edge drops one frame of about 150 ms in each run, when the sky first appears.
+
+## When it says "look"
+
+The first version said "look" at far too low a Kp: 1.5 in Stockholm, 3 in Hobart. The brightness the eye needs is now set much higher near the horizon, after two sources: NOAA's rule for how far away aurora can be seen, and how often it is seen in Finland. Below that limit the page says at most that a camera may catch a glow.
+
+The Kp from which each place first gets an answer, on a dark night without a Moon (`TABLE=1 node --test tests/calibration.test.ts`):
+
+| Place | A camera may catch it | Look, by eye | NOAA's view line | SpaceWeatherLive |
+| --- | --- | --- | --- | --- |
+| Tromsø | 0 | 2.5 | 0 | 0 |
+| Fairbanks | 0 | 2 | 0 | 1 |
+| Umeå | 0 | 3 | 2.5 | 2 |
+| Anchorage | 0 | 3 | 3 | 2 |
+| Stockholm | 1.5 | 5 | 6.5 | 4 |
+| Oslo | 1 | 5 | 6.5 | 4 |
+| Helsinki | 1 | 5 | 6 | 4 |
+| Göteborg | 2 | 5.5 | 7 | 5 |
+| Edinburgh | 3 | 6 | 7 | 5 |
+| Copenhagen | 3.5 | 6.5 | 7.5 | not listed |
+| Hamburg | 4.5 | 7.5 | 8 | 6 |
+| London | 5.5 | 8 | 8.5 | 7 |
+| Winnipeg | 1 | 5 | 6.5 | 2 |
+| Calgary | 1 | 5 | 6.5 | 3 |
+| Minneapolis | 4 | 7 | 7.5 | 4 |
+| Seattle | 4 | 7 | 7.5 | 5 |
+| Chicago | 5.5 | 8 | 8.5 | 5 |
+| Invercargill | 3 | 6.5 | 7 | 4 |
+| Hobart | 3 | 6.5 | 7.5 | 4 |
+| Queenstown | 4 | 7 | 7.5 | not listed |
+
+NOAA's view line is equation 2 of [Case and others, 2016](https://doi.org/10.1002/2015SW001320), laid on the same fitted oval. That study found the line too cautious. The test fails if any place gets "look" more than 1.5 Kp below it. [SpaceWeatherLive's list](https://www.spaceweatherlive.com/en/help/the-kp-index.html) gives the Kp for a reasonable chance with a clear view to the horizon. It is more generous than this page everywhere, and does not say how it was made.
+
+The [Finnish Meteorological Institute](https://en.ilmatieteenlaitos.fi/auroras-in-finland) says on how many dark, clear nights aurora is seen. Against that, the share of dark nights from 1996 to 2025 when Kp was high enough by this model (`node pipeline/nights.ts`):
+
+| Place | Seen, FMI | Kp high enough, this model |
+| --- | --- | --- |
+| Kilpisjärvi | 75% | 45% |
+| Levi | 50% | 47% |
+| Saariselkä | 50% | 48% |
+| Kuusamo | 25% | 44% |
+| Oulu | 25% | 36% |
+| Helsinki | once a month, 3% | 5% |
+| Turku | once a month, 3% | 6% |
+
+So it is still generous from Oulu southwards, and too strict in the far north. These figures helped to set the limit, so they show the fit and do not prove it.
 
 ## Commands
 
 | | |
 | --- | --- |
 | `npm test` | type check and unit tests, on recorded NOAA files |
-| `npm run build` | the site in `dist/`, with 422 pages: 364 places in English, 55 of them in Swedish too, two lists and the front page (`find dist -name index.html` lists them) |
-| `npm run smoke` | after a build: opens it on recorded data, checks every link and takes pictures (needs Edge or Chrome). `npm run smoke -- /aurorahere/` does the same with the site under a folder |
+| `npm run build` | the site in `dist/`, with 454 pages: 384 places in English, 67 of them in Swedish too, two lists and the front page. Places whose text would be the same as another's are left out |
+| `npm run smoke` | after a build: opens it on recorded data, checks every link and takes pictures (needs Edge or Chrome). `npm run smoke -- /aurorahere/` does the same with the site under a folder, and `npm run smoke -- firefox` or `webkit` in Playwright's browsers |
 | `node pipeline/record.mjs 24` | record NOAA's live files for 24 hours |
 | `uv run pipeline/stars.py` | rebuild one dataset. Also `land.py`, `places.py`, `replay.py`. `archive.py` and then `fit_oval.py` rebuild the oval model |
+| `node pipeline/nights.ts` | nights in a hundred for the place pages, from GFZ's Kp record. Takes about five minutes. `pipeline/choose.ts` picks the places |
 
 `src/config.ts` holds the site address, a support link, links for guided trips by country, and the address of the weather proxy. While a value is empty, nothing is shown for it.
 
 ## Putting it online
 
-Set `siteUrl` in `src/config.ts` first, folder included, such as `https://example.github.io/aurorahere`. It gives search engines the right address for each page and adds a sitemap. Search engines only look for `robots.txt` at the root of a domain, so in a folder the sitemap has to be handed to them by hand.
+Set `siteUrl` in `src/config.ts` first, folder included, such as `https://example.github.io/aurorahere`. It gives search engines the right address for each page and adds a sitemap. Until it is set, links shared in chats and on social media have no picture. Search engines only look for `robots.txt` at the root of a domain, so in a folder the sitemap has to be handed to them by hand.
 
 Any static host works: build, and serve `dist/`. All links are relative, so it can sit at the root of a domain or in a folder.
 
@@ -63,24 +115,27 @@ For GitHub Pages, after pushing:
 
 Nothing is published until you do that, and a later push does not publish by itself.
 
-The cloud forecast comes from MET Norway, straight from each visitor's browser. [Their terms](https://api.met.no/doc/TermsOfService) accept that from a site with little traffic. A busier one must send all requests through a caching proxy of its own, whose address goes in `weatherUrl`, and stay under 20 requests a second in total. They want credit, which the info panel gives. No proxy is included. Without one the cloud forecast works until MET Norway slows the site down. After that the page says there is no cloud forecast, and the rest works as before.
+The cloud forecast comes from MET Norway, straight from each visitor's browser. [Their terms](https://api.met.no/doc/TermsOfService) must be "read, understood and accepted by a human in authority" before the service is used, so read them yourself first. They accept direct requests from a site with little traffic, but recommend a proxy there too, because MET Norway stores each visitor's IP address together with the place. Their FAQ allows commercial use and moderate traffic without one. A busier site must send all requests through a caching proxy of its own, whose address goes in `weatherUrl`, and stay under 20 requests a second in total. They want credit, which the info panel gives. No proxy is included. Without one the cloud forecast works until MET Norway slows the site down. After that the page says there is no cloud forecast, and the rest works as before.
 
 ## Known flaws
 
-- The single curtains and rays are drawn to show how aurora usually gathers. How bright it is and above which places comes from NOAA's model, but where each curtain stands is not known. Sudden bursts are not in the data.
+- The single curtains and rays are drawn to show how aurora usually gathers. How bright it is and above which places comes from NOAA's model, but where each curtain stands is not known. The page says so under the sky. Sudden bursts are not in the data.
 - The height of the light, 100 to 330 km, is a typical profile, not measured that night. The strength of the red light at the top is an assumption.
 - It takes your horizon as flat and your sky as dark. Hills and street lights are not known.
 - Cloud is one number for the whole sky.
 - The stars stop at magnitude 5.0, 1,574 of them (`uv run pipeline/stars.py`). A dark sky shows several times as many.
 - The Milky Way is a plain band, and the Moon is drawn at twice its size.
-- The chance assumes that a Kp forecast is off by about one step. That figure is an assumption, and the chance has not been tested against sightings.
+- The chance assumes that a Kp forecast is off by about one step. That figure is an assumption, and the chance has not been tested against sightings. That is why it is given in words.
+- In the storm of 20 January 2026 the page gives Berlin only a glow for the camera at the time of NOAA's one map. How much moonlight raises the limit is an assumption too.
 - Magnetic latitude comes from a centred dipole with a correction from the fit. It can be a degree or two off.
 - NOAA's grid stops at 100, so the very strongest storms look flatter than they are.
 - The storm in the replay has one real map. The rest of that night is modelled from the Kp that was measured.
+- Text and controls keep their size on a 4K screen at normal density, and look small there.
+- `pipeline/stars.py` has not been run in its final form against Wikidata's live service, which was in an outage. The star file comes from an earlier, shorter query.
 
 ## Credits
 
-Aurora, solar wind and Kp: NOAA Space Weather Prediction Center. Cloud: MET Norway, CC BY 4.0. Past Kp: GFZ Helmholtz Centre for Geosciences, CC BY 4.0. Places: GeoNames, CC BY 4.0. Coastlines: Natural Earth. Stars: Wikidata. Details in [DATA-LICENSES.md](DATA-LICENSES.md). Not made or endorsed by any of them.
+Aurora, solar wind and Kp: NOAA Space Weather Prediction Center. Cloud: MET Norway, CC BY 4.0. Past Kp: GFZ Helmholtz Centre for Geosciences, CC BY 4.0. Places: GeoNames, CC BY 4.0. Coastlines: Natural Earth. Stars: Wikidata. Magnetic pole: IGRF-14, IAGA, CC BY 4.0. Compared with: Finnish Meteorological Institute, SpaceWeatherLive. Details in [DATA-LICENSES.md](DATA-LICENSES.md). Not made or endorsed by any of them.
 
 Built unattended by AI agents (Claude) in December 2026.
 

@@ -210,9 +210,9 @@ export const sv: Strings = {
   fromMap: 'NOAA:s karta',
   fromKp: 'beräknat från uppmätt Kp',
   down: { headline: 'NOAA svarar inte.', detail: 'Utan deras data går det inte att säga något. Sidan fortsätter att försöka.' },
-  stale: (d, t) => ({ headline: 'Datan från NOAA är gammal.', detail: `Den senaste är från ${d} kl. ${t}, för gammal för att säga något om läget nu. Sidan fortsätter att försöka.` }),
+  stale: (d, t) => ({ headline: 'NOAA:s uppgifter är inaktuella.', detail: `De senaste är från ${d} kl. ${t}, för gamla för att säga något om läget nu. Sidan fortsätter att försöka.` }),
   replays: 'Tidigare nätter',
-  backToLive: 'Tillbaka till i natt',
+  backToLive: 'Tillbaka till nu',
   replayName: (d, kp) => `${d}, Kp ${kp}`,
   darkFrom: (d) => `Mörkt nog igen från omkring ${d}.`,
   daylight: { headline: 'Det var dag här då.', detail: '' },
@@ -240,16 +240,16 @@ export const sv: Strings = {
       const hours = single ? `klockan ${time(a.at)}` : range;
       if (a.outcome === 'camera') return { headline: `För svagt för ögat ${hours}.`, detail: `En kamera kunde kanske fånga ett sken i ${dir}. ${clear}` };
       return {
-        headline: a.outcome === 'overhead' ? `Det nådde ända upp rakt ovanför ${hours}.` : `Det stod i ${dir} ${hours}.`,
-        detail: join(a.outcome !== 'overhead' && (top > el ? `Det var starkast omkring ${el} grader upp och nådde ${a.top >= 85 ? 'ända upp rakt ovanför' : `upp till ${top} grader`}.` : `Omkring ${el} grader upp.`), clear),
+        headline: a.outcome === 'overhead' ? `Det stod rakt ovanför ${hours}.` : `Det stod i ${dir} ${hours}.`,
+        detail: join(a.outcome !== 'overhead' && (top > el ? `Det var starkast omkring ${el} grader upp och ${a.top >= 85 ? 'sträckte sig ända upp rakt ovanför' : `nådde upp till ${top} grader`}.` : `Omkring ${el} grader upp.`), clear),
       };
     }
     const span = single ? (a.now ? 'nu' : `omkring ${time(a.at)}`) : a.now ? `nu, fram till ${time(a.to)}` : range;
     if (a.outcome === 'unknown') return { headline: morning ? 'Ingen prognos för morgonen.' : 'Ingen prognos för i natt.', detail: 'NOAA:s Kp-prognos räcker inte så långt.' };
     if (a.outcome === 'light') return { headline: `Det blir inte tillräckligt mörkt här ${when}.`, detail: join(later) };
     if (a.outcome === 'none') return { headline: `Inte härifrån ${when}.`, detail: join(a.drowned ? 'Himlen är för ljus.' : 'Norrskenet håller sig för långt bort.', later) };
-    const height = a.outcome === 'overhead' ? 'Det bör nå ända upp rakt över dig.'
-      : a.top > a.el * 1.8 && a.top >= 25 ? `Starkast omkring ${el} grader upp i ${dir} och når ${a.top >= 85 ? 'ända upp rakt över dig' : `upp till ${top} grader`}.`
+    const height = a.outcome === 'overhead' ? 'Det bör stå rakt över dig.'
+      : a.top > a.el * 1.8 && a.top >= 25 ? `Det är starkast omkring ${el} grader upp i ${dir} och ${a.top >= 85 ? 'sträcker sig ända upp rakt över dig' : `når upp till ${top} grader`}.`
         : `${el < 20 ? 'Lågt, omkring' : 'Omkring'} ${el} grader upp i ${dir}.`;
     if (a.hidden) {
       return {
