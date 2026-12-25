@@ -58,6 +58,8 @@ export interface Strings {
   replays: string;
   backToLive: string;
   replayName(date: string, kp: string): string;
+  /** The way to a past night, under an answer that has nothing to show. */
+  storm(date: string, south: boolean): string;
   darkFrom(date: string): string;
   daylight: Said;
   noGrid: string;
@@ -140,6 +142,7 @@ export const en: Strings = {
   replays: 'Past nights',
   backToLive: 'Back to tonight',
   replayName: (d, kp) => `${d}, Kp ${kp}`,
+  storm: (d) => `See the aurora of ${d} from here`,
   darkFrom: (d) => `Dark enough again from about ${d}.`,
   daylight: { headline: 'It was day here at the time.', detail: '' },
   noGrid: 'NOAA’s live map is not answering, so this is drawn from the Kp forecast.',
@@ -271,6 +274,7 @@ export const sv: Strings = {
   replays: 'Tidigare nätter',
   backToLive: 'Tillbaka till nu',
   replayName: (d, kp) => `${d}, Kp ${kp}`,
+  storm: (d, south) => `Se ${lightsOf(south).sv}et den ${d} härifrån`,
   darkFrom: (d) => `Mörkt nog igen från omkring ${d}.`,
   daylight: { headline: 'Det var dag här då.', detail: '' },
   noGrid: 'NOAA:s karta svarar inte, så bilden bygger på Kp-prognosen.',

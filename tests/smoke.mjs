@@ -62,7 +62,7 @@ async function visit(name, { path = '/', grid, kp, time, phone = false, width, a
     if (u.includes('speed')) return send(r, '[{"proton_speed":565,"time_tag":""}]');
     return send(r, '[{"bt":12,"bz_gsm":-4,"time_tag":""}]');
   });
-  await page.route('https://api.met.no/**', (r) => (page.asked++, page.cloud ? send(r, fixture(page.cloud)) : r.fulfill({ status: 503, headers: { 'access-control-allow-origin': '*' } })));
+  await page.route('https://api.met.no/**', (r) => (page.asked++, page.cloud ? send(r, page.cloud[0] === '{' ? page.cloud : fixture(page.cloud)) : r.fulfill({ status: 503, headers: { 'access-control-allow-origin': '*' } })));
   await page.goto(home + path);
   if (before) await before(page);
   await page.waitForTimeout(6500);
@@ -258,6 +258,48 @@ for (const [name, where, path, wrong, right] of [['hobart', -42.88, '147.33', /n
 // In midwinter in the far north the coming night begins before noon, and is tonight all the same.
 for (const [lang, expect] of [['en', /^Look up tonight, \d\d:\d\d to \d\d:\d\d\./], ['sv', /^Titta uppåt i kväll, mellan \d\d:\d\d och \d\d:\d\d\./]]) {
   await visit(`noon-${lang}`, { ...at('2026-12-27T10:15:00Z'), cloud: null, kp: steady('2026-12-27T09:00:00Z', 3.67), path: `/?at=69.73,30.05&name=Kirkenes&lang=${lang}`, expect });
+}
+
+// When tonight has nothing to show, a past night is offered under the answer, if that one could be seen from here.
+const cover = (from, percent) => JSON.stringify({ properties: { timeseries: Array.from({ length: 90 }, (_, i) => ({ time: new Date(Date.parse(from) + (i - 3) * 3600000).toISOString().slice(0, 19) + 'Z', data: { instant: { details: { cloud_area_fraction: percent } } } })) } });
+const tonight = (time, kp, percent) => ({ ...at(time), kp: steady(time.slice(0, 11) + '18:00:00Z', kp), cloud: cover(time.slice(0, 13) + ':00:00Z', percent) });
+const OFFERS = [
+  // Name, place, night, answer, the line in English and in Swedish or null for none.
+  ['cloudy-umea', '63.83,20.26', tonight('2026-12-27T19:00:00Z', 4, 97), /^(Cloud will|Moln döljer)/, 'See the aurora of 20 January 2026 from here', 'Se norrskenet den 20 januari 2026 härifrån'],
+  ['faint-stockholm', '59.33,18.07', tonight('2026-12-27T19:00:00Z', 2.67, 0), /^(Probably too faint|Troligen för svagt)/, 'See the aurora of 20 January 2026 from here', 'Se norrskenet den 20 januari 2026 härifrån'],
+  ['daylight-umea', '63.83,20.26', tonight('2026-06-21T19:00:00Z', 4, 0), /^(It does not get dark|Det blir inte)/, 'See the aurora of 20 January 2026 from here', 'Se norrskenet den 20 januari 2026 härifrån'],
+  ['good-umea', '63.83,20.26', tonight('2026-12-27T19:00:00Z', 5, 0), /^(Look|Titta)/, null, null],
+  ['cloudy-rome', '41.9,12.5', tonight('2026-12-27T19:00:00Z', 4, 97), /^(Not from|Inte här)/, null, null],
+  ['cloudy-invercargill', '-46.41,168.35', tonight('2026-12-27T11:00:00Z', 4, 97), /./, null, null], // that night was faint there
+  ['cloudy-hobart', '-42.88,147.33', tonight('2026-12-27T12:00:00Z', 4, 97), /./, 'See the aurora of 20 January 2026 from here', 'Se sydskenet den 20 januari 2026 härifrån'],
+  // The night over Alaska was that of the 19th there, as the strip says too.
+  ['cloudy-fairbanks', '64.84,-147.72', tonight('2026-12-28T06:00:00Z', 4, 97), /^(Cloud will|Moln döljer)/, 'See the aurora of 19 January 2026 from here', 'Se norrskenet den 19 januari 2026 härifrån'],
+];
+const PAGES = { en: '/places/umea/?', sv: '/sv/platser/umea/?' };
+OFFERS.push(['page-umea', null, OFFERS[0][2], OFFERS[0][3], OFFERS[0][4], OFFERS[0][5]]); // the page of a place carries it too
+for (const [name, where, night, expect, en, sv] of OFFERS) for (const [lang, line] of [['en', en], ['sv', sv]]) {
+  await visit(`offer-${name}-${lang}`, { ...night, path: where ? `/?at=${where}&lang=${lang}` : PAGES[lang], expect, then: async (p) => {
+    const link = p.locator('#storm'), seen = await link.isVisible(), text = seen ? await link.textContent() : null;
+    check(text === line, `offer-${name}-${lang}: ${text ? `"${text}"` : 'nothing is offered'}`);
+    if (!seen) return;
+    const href = await link.getAttribute('href');
+    await link.click();
+    await p.waitForTimeout(1500);
+    const told = async (q) => [await q.textContent('#headline'), await q.textContent('#detail')].join(' '), here = await told(p);
+    check(/^(It reached|It was brightest|Det nådde|Det var starkast).*(Cloud is left out here|Molnen är inte medräknade här)/.test(here) && !(await link.isVisible()), `offer-${name}-${lang}: opens the past night: "${here}"`);
+    // The same night, for the same place, as behind the clock.
+    await p.click('#past');
+    await p.locator('#nights button').last().click();
+    await p.waitForTimeout(1500);
+    check((await link.textContent()) === line && await link.isVisible() && expect.test(await p.textContent('#headline')), `offer-${name}-${lang}: and back to tonight`);
+    await p.click('#past');
+    await p.locator('#nights button').first().click();
+    await p.waitForTimeout(1500);
+    check((await told(p)) === here, `offer-${name}-${lang}: the clock opens the same`);
+    await p.goto(new URL(href, p.url()).href);
+    await p.waitForTimeout(3000);
+    check((await told(p)) === here, `offer-${name}-${lang}: and so does the address of the link`);
+  } });
 }
 
 // Nothing is drawn while nothing in view moves.

@@ -45,6 +45,7 @@ svg { width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-width:
 #headline { margin: 12px 0 0; font-size: clamp(25px, 3vw, 38px); line-height: 1.14; font-weight: 560; letter-spacing: -.018em; text-wrap: balance; }
 #detail { margin: 9px 0 0; font-size: 17px; line-height: 1.42; color: var(--soft); max-width: 46ch; text-wrap: pretty; }
 #headline:empty, #detail:empty { display: none; }
+#storm { display: block; width: fit-content; margin-top: 4px; padding: 8px 0; font-size: 17px; line-height: 1.42; text-wrap: balance; color: var(--ink); }
 #more, #tour { pointer-events: auto; display: block; width: fit-content; margin-top: 10px; font-size: 15px; color: var(--soft); }
 
 #tools { position: absolute; top: max(var(--edge), env(safe-area-inset-top)); right: calc(var(--edge) - 8px); display: flex; align-items: center; gap: 2px; }
@@ -97,7 +98,7 @@ body.start #headline { margin-top: 20px; }
   #tools { top: max(8px, env(safe-area-inset-top)); left: 8px; right: 8px; justify-content: flex-end; }
   #sight { margin-right: auto; }
   #sight button { padding: 10px 8px; }
-  #detail { font-size: 15.5px; }
+  #detail, #storm { font-size: 15.5px; }
   #headline { margin-top: 6px; }
   #place { font-size: 17px; }
   #strip { height: 157px; }

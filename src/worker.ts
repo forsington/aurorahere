@@ -7,7 +7,7 @@ import type { CloudStep, KpStep } from './core/feeds.ts';
 
 export interface Ask {
   id: number;
-  kind: 'outlook' | 'limit';
+  kind: 'outlook' | 'limit' | 'storm'; // 'storm' is a past night, worked out while tonight is on show
   live: { cells: Uint8Array; validAt: number; madeFrom: number } | null;
   kp: KpStep[];
   frames: { cells: Uint8Array; validAt: number; madeFrom: number }[];
@@ -18,7 +18,7 @@ export interface Ask {
   clouds: CloudStep[];
 }
 export type Reply =
-  | { id: number; kind: 'outlook'; nights: Night[]; answer: Answer | null }
+  | { id: number; kind: 'outlook' | 'storm'; nights: Night[]; answer: Answer | null }
   | { id: number; kind: 'limit'; runs: [number, number][][] };
 
 self.onmessage = (e: MessageEvent<Ask>) => {
@@ -27,9 +27,9 @@ self.onmessage = (e: MessageEvent<Ask>) => {
   const live = a.live && grid(a.live);
   const inp: Inputs = { lat: a.lat, lon: a.lon, now: a.now, live, kp: a.kp, clouds: a.clouds, frames: a.frames.map(grid), past: a.past };
   let reply: Reply;
-  if (a.kind === 'outlook') {
+  if (a.kind !== 'limit') {
     const nights = outlook(inp);
-    reply = { id: a.id, kind: 'outlook', nights, answer: answer(nights, (a.past || a.frames.length) && nights.length ? nights[0].start - HOUR : a.now) };
+    reply = { id: a.id, kind: a.kind, nights, answer: answer(nights, (a.past || a.frames.length) && nights.length ? nights[0].start - HOUR : a.now) };
   } else {
     const field = fieldAt(inp, a.now), l = lights(a.now), moon = { up: (f: Frame) => azEl(f, moonFrom(l, f.up)).el, phase: l.phase }, runs: [number, number][][] = [];
     for (const north of [true, false]) {

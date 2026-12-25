@@ -6,7 +6,7 @@ import { azEl, clamp, frameAt, norm, add, scale, type V3 } from './core/geo.ts';
 import { lights, moonFrom, starMatrix } from './core/ephemeris.ts';
 import { LIMITS, cloudAt, kpMeasuredTo, type CloudStep } from './core/feeds.ts';
 import { Grid, type Field } from './core/ovation.ts';
-import { HIDES, HOUR, MIN, byEye, covers, fieldAt, liveShare, nextDark, type Answer, type Night } from './core/outlook.ts';
+import { HIDES, HOUR, MIN, byEye, covers, fieldAt, liveShare, nextDark, nothingToSee, type Answer, type Night } from './core/outlook.ts';
 import { moonglow, showing, skyglow } from './core/sky.ts';
 import { groundAt, projectGround, view, type Pose, type View } from './view/camera.ts';
 import { Renderer } from './view/renderer.ts';
@@ -44,6 +44,7 @@ const state = {
   waiting: false, // nothing has come from NOAA for a while
   notice: '', // something to say once, such as a refused location
   answer: null as Answer | null,
+  storm: null as { place: Place; id: string; date: number | null } | null, // the past night on offer. Without a date it could not be seen from here
   limit: [] as [number, number][][],
   eye: 1,
   pose: { lat: 66, lon: 10, far: 2.6, az: 0, pitch: 0, reach: 60 } as Pose,
@@ -139,6 +140,7 @@ function say() {
   if (state.notice) said.detail = [state.notice, said.detail].filter(Boolean).join(' ');
   if ($('headline').textContent !== said.headline) $('headline').textContent = said.headline;
   $('detail').textContent = said.detail;
+  offer();
   $('more').hidden = !home.at || !on || `${state.place!.lat},${state.place!.lon}` !== home.at || !!state.replay;
   $('facts').hidden = $('more').hidden;
   const flip = $('flip');
@@ -166,17 +168,17 @@ function say() {
 // ---------- worker
 
 const worker = new Worker(new URL('./worker.ts', import.meta.url), { type: 'module' });
-let asked = { outlook: 0, limit: 0 }, serial = 0, jump = false;
+let asked = { outlook: 0, limit: 0, storm: 0 }, serial = 0, jump = false;
 function ask(kind: Ask['kind'], now: number) {
-  const inp = inputs();
+  const past = kind === 'storm' ? stormNight : state.replay, inp = inputs(past);
   const plain = (x: Grid) => ({ cells: x.cells, validAt: x.validAt, madeFrom: x.madeFrom });
   const msg: Ask = {
     id: ++serial, kind, now,
     live: inp.live ? plain(inp.live) : null,
     frames: (inp.frames ?? []).map(plain),
     kp: inp.kp,
-    past: !!state.replay && !inp.frames,
-    clouds: state.replay ? [] : state.clouds,
+    past: !!past && !inp.frames,
+    clouds: past ? [] : state.clouds,
     lat: state.place?.lat ?? 0, lon: state.place?.lon ?? 0,
   };
   asked[kind] = msg.id;
@@ -188,6 +190,9 @@ worker.onmessage = (e: MessageEvent<Reply>) => {
   if (r.kind === 'limit') {
     state.limit = r.runs;
     renderer?.setLimit(r.runs);
+  } else if (r.kind === 'storm') {
+    if (state.storm && r.answer && byEye(r.answer)) state.storm.date = r.nights[0].start;
+    say();
   } else {
     state.nights = r.nights;
     state.told = true;
@@ -377,8 +382,8 @@ const cells = new Float32Array(360 * 181);
 let cellsFor = NaN, shownEye = 1;
 
 /** A past night with one grid is told like a live one: that grid, then the measured Kp. */
-const inputs = () => {
-  const r = state.replay, many = !!r && r.grids.length > 1;
+const inputs = (r = state.replay) => {
+  const many = !!r && r.grids.length > 1;
   return {
     live: r ? (many ? null : r.grids[0]) : state.live?.grid ?? null,
     kp: r ? r.kp : state.live?.kp ?? [],
@@ -492,6 +497,9 @@ function paint() {
   const strip = document.body.classList.contains('nights') ? $('strip').clientHeight + 18 : 0;
   const near = nearestSlot();
   $('drawn').hidden = !(state.sky && state.u > 0.9 && state.structure && lit() && (near!.look.margin > 0.7 || (!state.eye && near!.look.kR > 1)));
+  // In the smallest windows the words may need the room of that label. The panel says the same.
+  const top = $('drawn').getBoundingClientRect().top, low = Math.max($('detail').getBoundingClientRect().bottom, $('storm').getBoundingClientRect().bottom);
+  $('drawn').style.visibility = top && top < low ? 'hidden' : '';
   const phone = w < 640, start = !state.place;
   const frame = {
     w, h,
@@ -528,7 +536,7 @@ function paint() {
   g.setTransform(dpr, 0, 0, dpr, 0, 0);
   drawMarks(g, {
     view: v, ground, w, h, home, stars, limit: state.limit, s, floor: h - strip,
-    avoid: ['place', 'headline', 'detail', 'tools', 'drawn'].map((id) => $(id).getBoundingClientRect()),
+    avoid: ['place', 'headline', 'detail', 'storm', 'tools', 'drawn'].map((id) => $(id).getBoundingClientRect()),
     starLight: clamp(1.3 - Math.log2(glowSky / 0.9) / 7, 0, 1) * (1 - cloud * 0.8),
     best: slot && slot.outcome !== 'none' && slot.outcome !== 'light' && slot.outcome !== 'inside' && slot.outcome !== 'overhead' && slot.look.el < 60 ? { az: slot.look.az, el: slot.look.el } : null,
   });
@@ -780,11 +788,43 @@ function item(text: string, act: () => void) {
   b.addEventListener('click', () => { showMenu(false); act(); });
   return b;
 }
+
+// When tonight has nothing to show, the strongest past night is offered in words under the answer.
+type Past = NonNullable<typeof state.replay>;
+let stormNight: Past | null = null;
+const open = async (id: string): Promise<Past | null> => {
+  const r = await loadReplay(id).catch(() => null);
+  return r && { ...r, grids: r.frames.map((f) => new Grid(f.cells, f.t, f.made)) };
+};
+/** Shows the line, or first finds out whether that night could be seen from here. */
+function offer() {
+  const p = state.place, a = state.answer, link = $<HTMLAnchorElement>('storm'), wanted = !!p && !!a && known() && !state.replay && nothingToSee(a);
+  if (wanted && state.storm?.place !== p && replays.length) void look(p);
+  const st = state.storm, on = wanted && st?.place === p && st.date !== null;
+  link.hidden = !on;
+  if (!on) return;
+  const q = new URLSearchParams({ at: `${p.lat},${p.lon}`, name: p.name, lang: s.code, replay: st.id });
+  link.href = `${base}?${q}`;
+  link.textContent = s.storm(longDate(st.date!), p.lat < 0);
+}
+async function look(p: Place) {
+  const id = replays.reduce((x, r) => (r.kp > x.kp ? r : x)).id;
+  state.storm = { place: p, id, date: null };
+  if (stormNight?.id !== id) stormNight = await open(id);
+  if (stormNight && state.place === p) ask('storm', stormNight.grids[0].validAt);
+}
+$('storm').addEventListener('click', (e) => {
+  if (e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return; // a tab of its own
+  e.preventDefault();
+  void replay(state.storm!.id);
+  $('past').focus({ preventScroll: true }); // the way back is there
+});
+
 async function replay(id: string | null) {
   if (id) {
-    const r = await loadReplay(id).catch(() => null);
+    const r = await open(id);
     if (!r) return state.live ? undefined : refresh();
-    state.replay = { ...r, grids: r.frames.map((f) => new Grid(f.cells, f.t, f.made)) };
+    state.replay = r;
   } else state.replay = null;
   state.follow = !id;
   state.t = clock();
@@ -855,7 +895,7 @@ async function start() {
   const renders = renderer;
   void document.fonts.load('500 13px "Schibsted Grotesk Variable"').then(wake);
   void loadAssets().then((a) => { renders.load(a); wake(); }, () => {});
-  const listed = loadReplays().then((r) => { replays = r; }).catch(() => {});
+  const listed = loadReplays().then((r) => { replays = r; say(); }).catch(() => {});
   // The place first: its name shows at once, however slow the data is.
   let saved: Place | null = null;
   if (!params.has('at') && !document.documentElement.dataset.at) try { saved = JSON.parse(localStorage.getItem('place') ?? 'null'); } catch { /* ignore */ }

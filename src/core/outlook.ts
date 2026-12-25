@@ -308,4 +308,11 @@ function moonless(x: Slot): number {
   const dark = (x.look.margin * eyeNeeds(x.sky)) / eyeNeeds(x.sky - moonglow(x.moon, phaseOf(x.lit)));
   return seen(dark) / Math.max(1e-6, seen(x.look.margin));
 }
+/**
+ * The night has nothing to look at: cloud or moonlight hides it, it is too weak
+ * or too far off for the eye, or it stays too light. "It may show faintly" and
+ * "hard to say" are not that.
+ */
+export const nothingToSee = (a: Pick<Answer, 'outcome' | 'hidden' | 'doubt'>) =>
+  a.hidden || a.doubt === 'moon' || a.outcome === 'camera' || a.outcome === 'none' || a.outcome === 'light';
 const phaseOf = (lit: number) => (Math.acos(clamp(2 * lit - 1, -1, 1)) * 180) / Math.PI;

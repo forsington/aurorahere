@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { cloudAt, kpAt, parseKp, parseMetNorway, type CloudStep, type KpStep } from '../src/core/feeds.ts';
 import { lights } from '../src/core/ephemeris.ts';
-import { HOUR, answer, bestWindow, byEye, nextDark, nights, outcomeOf, outlook, slotAt, through, type Inputs, type Night } from '../src/core/outlook.ts';
+import { HOUR, answer, bestWindow, byEye, nextDark, nights, nothingToSee, outcomeOf, outlook, slotAt, through, type Inputs, type Night } from '../src/core/outlook.ts';
 import { KpOval } from '../src/core/oval.ts';
 import { Grid, parseOvation } from '../src/core/ovation.ts';
 import { frameAt } from '../src/core/geo.ts';
@@ -164,7 +164,7 @@ const MOMENTS: [string, number, number][] = [
 
 test('the sentence never contradicts the strip, on any night, and says which night it means', () => {
   let cases = 0, nexts = 0;
-  const beside: Record<string, number> = {};
+  const beside: Record<string, number> = {}, offered = { yes: 0, no: 0 };
   const said = { en: new Set<string>(), sv: new Set<string>() };
   for (const [moment, now, step] of MOMENTS) for (const lat of [-46, 52, 56, 60, 64, 67, 70, 78]) for (const kp of [0, 1.5, 3, 5, 8]) {
     const lon = lat < 0 ? 168 : 19, asked = lat < 0 ? now - 10 * HOUR : now;
@@ -199,6 +199,11 @@ test('the sentence never contradicts the strip, on any night, and says which nig
         if (left.length) assert.ok(a.rest === (left.some((x) => x.chance / through(x.cloud) >= 0.15) ? 'cloud' : 'nothing'), what);
         assert.match(`${text.headline} ${text.detail}`, /on Friday night/, what);
       }
+      // The past night is offered beside a headline that has nothing to show, and beside no other.
+      const alone = en.answer({ ...a, rest: null }, ctx).headline, bare = /^(Cloud will|Moonlight will|Probably too faint|Too weak|Not from here|It does not get dark)/.test(alone);
+      assert.ok(bare || /^(Look|It may|Hard to say)/.test(alone), alone);
+      assert.equal(nothingToSee(a), bare, `${what} | ${alone}`);
+      offered[bare ? 'yes' : 'no']++;
       for (const s of [en, sv]) {
         const h = s.answer(a, { ...ctx, night: () => (s === en ? 'Friday night' : 'Fredag kväll') });
         assert.match(h.headline, s === en ? /tonight|\bnow\b|rest of the night|on Friday night|still show/ : /i natt|i kväll|\bnu\b|av natten|på fredag kväll/, `${what} | ${h.headline}`);
@@ -215,6 +220,7 @@ test('the sentence never contradicts the strip, on any night, and says which nig
   if (process.env.SAID) console.log(beside);
   if (process.env.SAID) console.log([...said.en].sort().join('\n') + '\n\n' + [...said.sv].sort().join('\n'));
   assert.equal(cases, MOMENTS.length * 8 * 5 * 27);
+  assert.ok(offered.yes > 1000 && offered.no > 1000, JSON.stringify(offered));
   assert.ok(nexts > 50, `${nexts} answers about the next night`);
 });
 
@@ -400,7 +406,7 @@ test('both languages fill every string and leave nothing undefined', () => {
       const a = { outcome, hidden: flag, spell: flag ? 3 : null, gap: flag && cloud ? { from: 1, to: cloud === 'some' ? 2 : 9e6, at: 1, now: cloud === 'some', chance: 0.2, clear: cloud === 'some' } : null, doubt: !flag && cloud ? (cloud === 'some' ? 'moon' as const : 'faint' as const) : null, missed: flag, drowned: flag, now: !flag, from: 1, to: flag ? 2 : 9e6, az: 340, el: 12, top: 40, chance: 0.6, cloud, moon: true, at: 1, night: 0, better: flag ? 1 : null, betterClear: flag, rest: null, late: flag, weak: !flag };
       for (const south of [true, false]) for (const morning of [true, false]) for (const past of [true, false]) for (const rest of [null, 'cloud', 'nothing'] as const) {
         const { headline, detail } = s.answer({ ...a, rest, night: rest ? 1 : 0 }, { ...ctx, word: (i) => (morning ? (i ? 'tonight' : 'morning') : i ? 'day' : 'tonight'), past, south }), all = `${headline} ${detail}`;
-        for (const wrong of Object.values(lightsOf(!south))) assert.ok(!`${all} ${s.tours('X', 'NZ', south)}`.toLowerCase().includes(wrong), all);
+        for (const wrong of Object.values(lightsOf(!south))) assert.ok(!`${all} ${s.tours('X', 'NZ', south)} ${s.storm('1 May', south)}`.toLowerCase().includes(wrong), all);
         assert.ok(headline.endsWith('.') && !/undefined|NaN|false|null|  /.test(all), all);
       }
     }
