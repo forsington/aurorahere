@@ -125,7 +125,7 @@ Places well inside the oval, such as Longyearbyen, Ilulissat and Inuvik, get no 
 | `uv run pipeline/stars.py` | rebuild one dataset. Also `land.py`, `places.py`, `replay.py`. `archive.py` and then `fit_oval.py` rebuild the oval model |
 | `node pipeline/nights.ts` | nights in a hundred for the place pages, from GFZ's Kp record. Takes about five minutes. The Kp record is in `fixtures/`. `pipeline/choose.ts` picks the places |
 
-`src/config.ts` holds the site address, a support link, links for guided trips by country, and the address of the weather proxy. While a value is empty, nothing is shown for it.
+`src/config.ts` holds the site address, a support link, links for guided trips by country, and the address of the weather proxy. While a value is empty, nothing is shown for it. `NEEDS.md` lists what a full version would take.
 
 ## Putting it online
 
