@@ -100,12 +100,16 @@ const average = (name, lat, lon, grid) => async (page) => {
     app.wake();
     await wait();
     const { w, h, kR } = app.renderer.read();
-    return { w, h, kR: Array.from(kR), view: app.view() };
+    // Every eighth point each way is compared. Sending the others too took nearly a gigabyte more.
+    const some = [];
+    for (let y = 0; y < h; y += 8) for (let x = 0; x < w; x += 8) some.push(kR[y * w + x]);
+    return { w, h, some, view: app.view() };
   }, structure);
   const plain = await read(false), full = await read(true), { w, h, view } = plain, f = frameAt(lat, lon), sky = [];
-  for (let y = 0; y < h; y += 8) for (let x = 0; x < w; x += 8) {
+  let i = 0;
+  for (let y = 0; y < h; y += 8) for (let x = 0; x < w; x += 8, i++) {
     const d = unproject(view, ((x + 0.5) * 1440) / w, 900 - ((y + 0.5) * 900) / h), a = azEl(f, d);
-    if (a.el > 8) sky.push({ d, a, plain: plain.kR[y * w + x], full: full.kR[y * w + x] });
+    if (a.el > 8) sky.push({ d, a, plain: plain.some[i], full: full.some[i] });
   }
   const field = parseOvation(JSON.parse(grid)), off = [], blurred = [];
   sky.forEach((p, i) => { if (i % 41 === 0) { const g = glow(field, f, p.a.az, p.a.el); if (g > 1) off.push(Math.abs(p.plain / g - 1)); } });
