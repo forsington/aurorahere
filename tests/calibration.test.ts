@@ -7,6 +7,7 @@ import { KpOval, insideOval } from '../src/core/oval.ts';
 import { DARK, ELEVATIONS, glow, noaaViewLine, skyglow, survey } from '../src/core/sky.ts';
 import { HOUR, answer, byEye, outcomeOf, outlook } from '../src/core/outlook.ts';
 import { FMI, share, thirds, type Rule } from '../pipeline/record.ts';
+import { choose } from '../pipeline/choose.ts';
 import { REFERENCES } from './places.ts';
 
 /** How far from NOAA's view line the first "look" may lie, in Kp. The worst miss is 1.7. */
@@ -34,6 +35,15 @@ test('the first "look" lies near NOAA\'s view line, above and below, at every re
     if (process.env.TABLE) console.log(`| ${name} | ${r(k.camera)} | ${r(k.eye)} | ${r(k.noaa)} | ${off > 0.05 ? '+' : ''}${r(off).replace('-0.0', '0.0')} | ${city ?? 'not listed'} |`);
     assert.ok(Math.abs(off) <= BOUND, `${name}: by eye from Kp ${r(k.eye)}, NOAA's rule from ${r(k.noaa)}`);
     assert.ok(!insideOval(lat, lon), `${name} is a place the model speaks for`);
+  }
+  if (!process.env.TABLE) return;
+  // How often the page is the more generous one, for the README and the info panel.
+  const places = [...choose().values()].filter((p) => !insideOval(p.lat, p.lon) && ['SE', 'NO', 'FI', 'DK', 'CA', 'US'].includes(p.cc))
+    .map((p) => { const k = firstKp(p.lat, p.lon); return { ...p, off: Math.round((k.eye - k.noaa) * 20) / 20 }; });
+  const nordic = (from: number, to: number) => places.filter((p) => ['SE', 'NO', 'FI'].includes(p.cc) && p.lat >= from && p.lat < to), land = (cc: string) => places.filter((p) => p.cc === cc);
+  for (const [name, list] of [['Sweden, Norway and Finland from 57 to 63 degrees', nordic(57, 63)], ['the same from 63 degrees', nordic(63, 90)], ['Denmark', land('DK')], ['Canada', land('CA')], ['United States', land('US')]] as const) {
+    const off = list.map((p) => p.off);
+    console.log(`${name}: ${off.length} places, ${off.filter((x) => x < -0.05).length} lower, ${off.filter((x) => x > 0.05).length} higher, from ${Math.min(...off).toFixed(2)} to ${Math.max(...off).toFixed(2)}`);
   }
 });
 

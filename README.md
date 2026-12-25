@@ -14,7 +14,9 @@ Then open http://localhost:5313. It speaks English and Swedish (`?lang=sv`).
 
 NOAA publishes a live map of the aurora. Most sites show that map. This one puts you under it.
 
-For every direction in your sky, it follows the line of sight through the glowing layer, about 90 to 330 km up, goes down the magnetic field line from each point, and reads NOAA's value where it lands. Adding it all together, with the air in between, gives the brightness of that part of the sky.
+For every direction in your sky, the drawing follows the line of sight through the glowing layer, about 90 to 330 km up, goes down the magnetic field line from each point, and reads NOAA's value where it lands. Adding it all together, with the air in between, gives the brightness of that part of the sky.
+
+The answer is worked out more simply, in `src/core/sky.ts`. There the light lies in seven thin shells from 102 to 215 km, and NOAA's value is read straight below each point, without the field line. The headline, the chance, the height and direction in the sentence, and the numbers on the place pages come from this. It is also the reference that the drawing is checked against below.
 
 NOAA's value is an average over about a hundred kilometres, and real aurora gathers in folded sheets and rays. So the light is shared out that way: one plain arc on a quiet night, rayed arcs when it is active, many folds in a storm. The sheets run along magnetic latitude and the rays along the field, which is why they meet above you when it is overhead. `npm run smoke` checks that this only moves the light about. The plain average is a switch in the info panel, and `structure` in `src/config.ts`.
 
@@ -40,7 +42,7 @@ The checks that came out worse:
 
 - Over 10 degrees instead of 20, the drawn curtains are as far off the model as 0.69 to 1.59 times. That is what gathering light into curtains does. Measured once, before the last changes to the drawing.
 - The plain sky in the browser is within 4, 12 and 6% of the reference calculation in 95 of 100 directions. The test first allowed 10%. It now allows 15, because of Edinburgh.
-- The light of the whole sky was also added up at ten other places and nights, with a reviewer's script. Eight came out at 95 to 108% of the model, Berlin in the storm at 88% and Fairbanks on a quiet night, when there is next to no light, at 130%.
+- The light of the whole sky was also added up at ten other places and nights, in a review outside this repository. Its script is not here, so these figures cannot be repeated from the repository. Eight came out at 95 to 108% of the model, Berlin in the storm at 88% and Fairbanks on a quiet night, when there is next to no light, at 130%.
 - At Kp 1 the fitted oval ends at 61.8 degrees, where NOAA says 64. In every group of Kp the fitted value is below NOAA's mean, by 8 to 16%.
 - On eleven of NOAA's maps from the morning of 24 December 2026, the northern aurora held 13 to 99 GW. The Kp model gave 21 to 52 GW for the same hours. Kp is a three-hour figure and misses single bursts and lulls.
 - A reviewer's timing in Edge found one frame of 131 to 204 ms in every run. The project's own runs did not show it: the longest was 38 ms.
@@ -53,7 +55,7 @@ The 40% has no source of its own. It is the number that makes this model agree w
 
 The headline says "look" only when the chance is fair or good. When it is slim, the headline names what stands in the way (cloud, moonlight or faint light) and the best hours follow in the text.
 
-When tonight has nothing to show (cloud or moonlight hides it, it is too faint or too far away, or it does not get dark), a line under the answer leads to the recorded storm of 20 January 2026 as it stood over the same place. It is left out where that storm could not have been seen by eye.
+When tonight has nothing to show (cloud or moonlight hides it, it is too faint or too far away, or it does not get dark), a line under the answer leads to the recorded storm of 20 January 2026 as it stood over the same place. It is left out where that storm could not have been seen by eye. The page names the night by the local date on which it began there, so the same storm is called 19 January in Alaska and 21 January in New Zealand.
 
 The sentence gives a height and a direction when the light is a band or a glow in one part of the sky, and they are those of its brightest part. When the light straight up is at least a third as bright as that, the display fills the sky: the page then says overhead and gives no height. An even layer always looks brightest 10 to 15 degrees up, because that is where one looks through most of it.
 
@@ -90,6 +92,8 @@ The Kp from which each place first gets an answer, on a dark night without a Moo
 
 NOAA's view line is equation 2 of [Case and others, 2016](https://doi.org/10.1002/2015SW001320), laid on the same fitted oval, with its peak looked for every tenth of a degree. The worst miss is 1.7, in Umeå, where NOAA's rule is unsteady: with whole degrees it says 2.5, with half degrees 0. The test fails at 1.85 either way, and that bound rests on the unsteady 0.7 in Umeå. The aim was 1.5, and that cannot be had with room to spare: Winnipeg at Kp 4.7 has more light at every height than Umeå at Kp 2, yet NOAA's rule starts at 6.2 in the one and 0.7 in the other. With this oval and NOAA's rule taken in tenths of a degree, any rule that goes by brightness misses one of them by about 1.45 or more. With whole degrees that argument falls.
 
+The same command counts the places chosen for pages, outside the oval. Between 57 and 63 degrees north, all 94 in Sweden, Norway and Finland get their "look" at a lower Kp than NOAA's line. So do 35 of 51 in Canada, by up to 1.75. In the United States 13 of 44 come lower and 24 higher, in Denmark 2 of 8 lower and 5 higher, and from 63 degrees north in the Nordic three 2 of 56 lower and 54 higher.
+
 [SpaceWeatherLive's list](https://www.spaceweatherlive.com/en/help/the-kp-index.html) gives the Kp for a reasonable chance with a clear view to the horizon. It is more generous than this page nearly everywhere, by up to 3.7 in Chicago, and does not say how it was made.
 
 Below the limit the page still says "it may show faintly" while its own chance is 0.15 or more, because the Kp forecast can be off by as much.
@@ -106,7 +110,7 @@ The [Finnish Meteorological Institute](https://en.ilmatieteenlaitos.fi/auroras-i
 | Helsinki | once a month, 3% | 5 | 4% | 1% |
 | Turku | once a month, 3% | 5 | 6% | 2% |
 
-This is the weakest point. The nights come out up to 49 points too many, most of all in Kuusamo. The test fails at 55. One hour of enough Kp does not make a night when people see it. The pages of these places give both numbers, and the pages of other places in the north say that the count runs high.
+This is the weakest point. The nights come out up to 49 points too many, most of all in Kuusamo. The test fails at 55. One hour of enough Kp does not make a night when people see it. The pages of these places give both numbers, except for Kuusamo, which has no page, and the pages of other places in the north say that the count runs high.
 
 Places well inside the oval, such as Longyearbyen, Ilulissat and Inuvik, get no limit. Kp says little there, and the page says that instead of guessing.
 
@@ -141,7 +145,7 @@ The cloud forecast comes from MET Norway, straight from each visitor's browser. 
 ## Known flaws
 
 - The single curtains and rays are drawn to show how aurora usually gathers. How bright it is and above which places comes from NOAA's model, but where each curtain stands is not known. The page says so in the sky. Sudden bursts are not in the data.
-- The height of the light, about 90 to 330 km, is a typical profile, not measured that night. The strength of the red light at the top is an assumption.
+- The height of the light, about 90 to 330 km in the drawing and 102 to 215 km in the answer, is a typical profile, not measured that night. The strength of the red light at the top is an assumption.
 - It takes your horizon as flat and your sky as dark. Hills and street lights are not known.
 - Cloud is one number for the whole sky.
 - Near the horizon the lower edges of the curtains still gather into soft level bands in a strong storm.

@@ -4,18 +4,20 @@ The code is MIT. The data below keeps its own terms. All of it allows commercial
 
 | Data | Used for | Licence | Asks for |
 | --- | --- | --- | --- |
-| [NOAA Space Weather Prediction Center](https://services.swpc.noaa.gov/): OVATION grid, solar wind, Kp and Kp forecast | Live, in the browser. Copies in `fixtures/` and `public/data/replay/` | Public domain ([notice](https://www.weather.gov/disclaimer)) | Do not claim it as your own, imply that NOAA endorses you, or present changed data as official |
+| [NOAA Space Weather Prediction Center](https://services.swpc.noaa.gov/): OVATION grid, solar wind, Kp and Kp forecast | Live, in the browser. Copies in `fixtures/noaa/` and `public/data/replay/`. One more file in `fixtures/noaa/`, the hemispheric power that NOAA states (`hemi-power.txt.gz`), is only for the tests | Public domain ([notice](https://www.weather.gov/disclaimer)) | Do not claim it as your own, imply that NOAA endorses you, or present changed data as official |
 | [MET Norway Locationforecast 2.0](https://api.met.no/) | Live cloud forecast. One copy in `fixtures/` | [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/), with [terms of service](https://api.met.no/doc/TermsOfService) | Credit. A caching proxy when there is real traffic. Do not look like Yr, NRK or MET Norway |
 | [GFZ Kp index](https://kp.gfz.de/) (Matzka and others, 2021, [doi:10.5880/Kp.0001](https://doi.org/10.5880/Kp.0001)) | Fitting the oval model, the storm replay, and the nights in a hundred on the place pages (record 1996 to 2025, packed in `fixtures/`, otherwise unchanged) | CC BY 4.0 | Credit |
-| [GeoNames](https://www.geonames.org/) | `public/data/places.json`, `lights.bin`. City files, six country files for small places, region names and Swedish names | CC BY 4.0 | Credit |
+| [GeoNames](https://www.geonames.org/) | `public/data/places.json`, `lights.bin`. City files, six country files for small places, and region names. Göteborg, Saariselkä and "Oban, Stewart Island" are named in `pipeline/places.py`, not by GeoNames | CC BY 4.0 | Credit |
 | [IGRF-14](https://doi.org/10.5281/zenodo.14012302), IAGA | The magnetic pole, from its first three coefficients | CC BY 4.0 | Credit |
 | [Natural Earth](https://www.naturalearthdata.com/about/terms-of-use/) | `coast.bin`, `land.png` | Public domain | Nothing |
 | [Wikidata](https://www.wikidata.org/wiki/Wikidata:Licensing) | `stars.bin` | CC0 | Nothing |
 | [Internet Archive](https://web.archive.org/) | Where NOAA's old files were found | NOAA's files stay public domain | Nothing |
 | [JPL Horizons](https://ssd.jpl.nasa.gov/horizons/) | Reference values for the tests | Public, no restriction stated | Nothing |
-| [Schibsted Grotesk](https://github.com/schibsted/schibsted-grotesk) | The typeface | SIL Open Font License 1.1 | Keep the licence with the font |
+| [Schibsted Grotesk](https://github.com/schibsted/schibsted-grotesk) | The typeface | SIL Open Font License 1.1 | Keep the licence with the font: it is in `public/assets/schibsted-grotesk-LICENSE.txt`, copied from the font package, and the build puts it beside the font files in `dist/assets/` |
 
 The [Finnish Meteorological Institute](https://en.ilmatieteenlaitos.fi/auroras-in-finland) and [SpaceWeatherLive](https://www.spaceweatherlive.com/en/help/the-kp-index.html) are only compared with, in the README and `tests/calibration.test.ts`. A few single figures are quoted, with credit. No file of theirs is included.
+
+`public/icon.svg` was drawn for this project and is MIT, like the code. `public/og.jpg` and `docs/flight.webp` are pictures of this page, so what they show comes from the data and the typeface above.
 
 ## What was left out, and why
 

@@ -21,14 +21,16 @@ if (existsSync(raw)) {
   writeFileSync(FILE, gzipSync(out.join('').replace(/.{240}/g, '$&\n'), { level: 9 }));
 }
 
-const kp = thirds(), round = (x: number) => Math.round(x * 10) / 10;
+const kp = thirds();
+/** To a tenth, for the levels. The nights keep every figure, because the pages round them. */
+const tenths = <T>(x: T): T => JSON.parse(JSON.stringify(x, (_, v) => (typeof v === 'number' ? Math.round(v * 10) / 10 : v)));
 if (process.argv[2] !== 'finland') {
   const out: Record<string, unknown> = {};
   for (const [slug, p] of choose()) {
     const inside = insideOval(p.lat, p.lon), l = levels(p);
-    out[slug] = { ...l, inside, nights: l.first && !inside ? share(kp, p.lat, p.lon) : null };
+    out[slug] = { ...tenths(l), inside, nights: l.first && !inside ? share(kp, p.lat, p.lon) : null };
   }
-  writeFileSync(new URL('nights.json', import.meta.url), JSON.stringify({ from: FROM, to: TO, places: out }, (_, v) => (typeof v === 'number' ? round(v) : v)).replace(/\},"/g, '},\n"') + '\n');
+  writeFileSync(new URL('nights.json', import.meta.url), JSON.stringify({ from: FROM, to: TO, places: out }).replace(/\},"/g, '},\n"') + '\n');
   console.log(`${Object.keys(out).length} places`);
 }
 console.log('| Place | Nights seen, by FMI | By eye from Kp | Nights with an hour of enough Kp | Dark hours with enough Kp |\n| --- | --- | --- | --- | --- |');
