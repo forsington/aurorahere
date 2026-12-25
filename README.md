@@ -140,6 +140,8 @@ For GitHub Pages, after pushing:
 
 Nothing is published until you do that, and a later push does not publish by itself.
 
+GitHub's terms do not allow Pages for a site that is mainly a shop or a paid service. Donation links are allowed.
+
 The cloud forecast comes from MET Norway, straight from each visitor's browser. [Their terms](https://api.met.no/doc/TermsOfService) must be "read, understood and accepted by a human in authority" before the service is used, so read them yourself first. They accept direct requests from a site with little traffic, but recommend a proxy there too, because MET Norway stores each visitor's IP address together with the place. Their FAQ allows commercial use and moderate traffic without one. A busier site must send all requests through a caching proxy of its own, whose address goes in `weatherUrl`, and stay under 20 requests a second in total. They want credit, which the info panel gives. No proxy is included. Without one the cloud forecast works until MET Norway slows the site down. After that the page says there is no cloud forecast, and the rest works as before.
 
 ## Known flaws
