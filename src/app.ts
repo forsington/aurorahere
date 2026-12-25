@@ -843,12 +843,18 @@ $('storm').addEventListener('click', (e) => {
   $('past').focus({ preventScroll: true });
 });
 
+/** Back to tonight: a past night named in the address goes out of it, or a reload would open it again. */
+function forget() {
+  const all = location.search.slice(1).split('&'), rest = all.filter((x) => x.split('=')[0] !== 'replay');
+  if (rest.length < all.length) history.replaceState(history.state, '', `${location.pathname}${rest.length ? '?' + rest.join('&') : ''}${location.hash}`);
+}
+
 async function replay(id: string | null) {
   if (id) {
     const r = await open(id);
     if (!r) return state.live ? undefined : refresh();
     state.replay = r;
-  } else state.replay = null;
+  } else { state.replay = null; forget(); }
   state.follow = !id;
   state.t = clock();
   state.nights = [];

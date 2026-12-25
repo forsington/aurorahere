@@ -338,6 +338,23 @@ for (const [name, where, phone, width] of [['good', '?at=63.83,20.26&', false], 
   } });
 }
 
+// Going back takes the past night out of the address and nothing else, so that a reload shows tonight. Opening one leaves the address alone.
+for (const [way, lang, path] of [['link', 'sv', '/?at=63.83,20.26&name=Ume%C3%A5&lang=sv&replay=2026-01-20'], ['menu', 'en', '/?at=63.83,20.26&replay=2026-01-20&name=Ume%C3%A5&lang=en'], ['page', 'sv', '/sv/platser/umea/?replay=2026-01-20']]) {
+  await visit(`address-${way}`, { ...OFFERS[0][2], path, then: async (p) => {
+    const there = () => p.evaluate(() => [location.href, history.length]), [from, length] = await there(), opened = await wayBack(p, lang);
+    if (way === 'menu') { await p.click('#past'); await p.locator('#nights button').last().click(); } else await p.click('#storm');
+    await p.waitForTimeout(2500);
+    const [to, after] = await there(), tonight = await p.textContent('#storm');
+    check(opened && to === from.replace(/[?&]replay=2026-01-20/, '') && after === length && OFFERS[0].includes(tonight), `address-${way}: ${to.slice(home.length)} after going back`);
+    await p.click('#storm');
+    await p.waitForTimeout(1500);
+    check((await wayBack(p, lang)) && (await there())[0] === to, `address-${way}: the offer leaves the address alone`);
+    await p.reload();
+    await p.waitForTimeout(5000);
+    check((await p.textContent('#storm')) === tonight && OFFERS[0][3].test(await p.textContent('#headline')) && (await there())[0] === to, `address-${way}: a reload shows tonight`);
+  } });
+}
+
 // The pages of places where the map's time falls on another day than the night's.
 for (const [slug, night, date] of [['fairbanks', tonight('2026-12-28T06:00:00Z', 4, 97), '19 January 2026'], ['hobart', tonight('2026-12-27T12:00:00Z', 4, 97), '20 January 2026']]) {
   await visit(`date-page-${slug}`, { ...night, path: `/places/${slug}/`, then: async (p) => {

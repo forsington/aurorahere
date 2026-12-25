@@ -76,8 +76,8 @@ function words(p: P, x: Row, sv: boolean) {
     else if (!first) out.push(`Så långt från polen räcker inte ens Kp 9 för att ${sken}et ska synas för ögat från ${n}, enligt den här modellen. En kamera kan fånga ett svagt sken lågt i ${south ? 'söder' : 'norr'}.`);
     else {
       out.push(first.kp <= 1 ? `Från ${n} kan ${sken}et vara starkt nog för ögat redan från Kp ${num(first.kp)}, enligt den här modellen.` : `Från ${n} blir ${sken}et starkt nog för ögat vid ungefär Kp ${num(first.kp)}, enligt den här modellen.`);
-      if (above !== null && above <= first.kp) out.push(first.el >= 60 ? 'Då står det högt upp på himlen.' : 'Då når det ända upp rakt över dig.');
-      else out.push(`Då är det starkast omkring ${fives(first.el)} grader upp i ${way(first.az)}.${above !== null ? ` Från ungefär Kp ${num(above)} når det rakt över dig.` : ' Rakt över dig når det inte ens vid Kp 9.'}`);
+      if (above !== null && above <= first.kp) out.push(first.el >= 60 ? 'Då står det högt upp på himlen.' : 'Då står det rakt över dig.');
+      else out.push(`Då är det starkast omkring ${fives(first.el)} grader upp i ${way(first.az)}.${above !== null ? ` Från ungefär Kp ${num(above)} står det rakt över dig.` : ' Rakt över dig står det inte ens vid Kp 9.'}`);
       if (nights) out.push(`Åren ${range[0]} till ${range[1]} var Kp högt nog för ögat, ungefär ${num(first.kp)} eller mer, i minst en timme under ${share(nights.all, true)} mörka nätter. Bästa året var ${nights.high[0]}, med ${share(nights.high[1], false)} ${Math.round(nights.high[1]) <= 1 ? 'sådan natt' : 'sådana nätter'} av hundra, och det sämsta ${nights.low[0]}, med ${share(nights.low[1], false)}. ${gap}`);
       if (five && first.kp < 5 && !fills(five)) out.push(`I en mindre geomagnetisk storm, Kp 5, är det starkast omkring ${fives(five.el)} grader upp i ${way(five.az)}${five.top > five.el + 10 ? ` och når upp till ${fives(five.top)} grader` : ''}.`);
     }
