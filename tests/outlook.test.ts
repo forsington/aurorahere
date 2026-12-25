@@ -1,8 +1,9 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
 import { cloudAt, kpAt, parseKp, parseMetNorway, type CloudStep, type KpStep } from '../src/core/feeds.ts';
 import { lights } from '../src/core/ephemeris.ts';
-import { HOUR, answer, bestWindow, byEye, nextDark, nights, nothingToSee, outcomeOf, outlook, slotAt, through, type Inputs, type Night } from '../src/core/outlook.ts';
+import { HOUR, answer, bestWindow, byEye, nextDark, nights, nothingToSee, pastNight, outcomeOf, outlook, slotAt, through, type Inputs, type Night } from '../src/core/outlook.ts';
 import { KpOval } from '../src/core/oval.ts';
 import { Grid, parseOvation } from '../src/core/ovation.ts';
 import { frameAt } from '../src/core/geo.ts';
@@ -62,6 +63,24 @@ test('ordinary nights: Tromsø sees it, Umeå looks north, Rome does not', () =>
   assert.ok(umea.chance > 0.5 && (umea.az < 25 || umea.az > 335), JSON.stringify(umea));
   assert.equal(rome.outcome, 'none');
   assert.ok(tell(at(63.83, 20.26, 1)).chance < umea.chance);
+});
+
+test('a past night goes by the date on which it began at the place', () => {
+  const map = JSON.parse(readFileSync(new URL('../public/data/replay/index.json', import.meta.url), 'utf8'))[0].at;
+  assert.equal(new Date(map).toISOString(), '2026-01-20T16:52:00.000Z');
+  const places: [string, number, number, string, number][] = [
+    // The map's time is the morning of the 20th in the west of North America, and the small hours of the 21st in the far east.
+    ['Fairbanks', 64.84, -147.72, 'America/Anchorage', 19], ['Nome', 64.5, -165.41, 'America/Nome', 19], ['Dawson', 64.06, -139.43, 'America/Dawson', 19], ['Inuvik', 68.36, -133.72, 'America/Inuvik', 19],
+    // In Whitehorse that night was over when the map was made, so the next one is shown.
+    ['Whitehorse', 60.72, -135.05, 'America/Whitehorse', 20], ['Vancouver', 49.25, -123.12, 'America/Vancouver', 20], ['Reykjavík', 64.15, -21.94, 'Atlantic/Reykjavik', 20], ['Umeå', 63.83, 20.26, 'Europe/Stockholm', 20], ['Longyearbyen', 78.22, 15.65, 'Arctic/Longyearbyen', 20],
+    ['Yakutsk', 62.03, 129.73, 'Asia/Yakutsk', 20], ['Hobart', -42.88, 147.33, 'Australia/Hobart', 20], ['Invercargill', -46.41, 168.35, 'Pacific/Auckland', 21], ['Ushuaia', -54.8, -68.3, 'America/Argentina/Ushuaia', 20],
+  ];
+  for (const [name, lat, lon, timeZone, date] of places) {
+    const n = pastNight(lat, lon, map);
+    assert.equal(Number(new Intl.DateTimeFormat('en-GB', { timeZone, day: 'numeric' }).format(n.start)), date, name);
+    // The same night as the replay shows there.
+    assert.equal(outlook({ lat, lon, now: map, live: null, kp: [{ t: map, kp: 7, forecast: false }], clouds: [], past: true })[0].start, n.start, name);
+  }
 });
 
 test('south of the equator it is the southern oval, in the south', () => {

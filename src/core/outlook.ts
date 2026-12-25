@@ -159,6 +159,9 @@ export function nights(lat: number, lon: number, now: number, count = 3): { star
   return out;
 }
 
+/** The night at a place that a past map belongs to: in Alaska it can have begun the day before. */
+export const pastNight = (lat: number, lon: number, at: number) => nights(lat, lon, at, 1)[0];
+
 export function outlook(inp: Inputs): Night[] {
   const f = frameAt(inp.lat, inp.lon);
   let spans = nights(inp.lat, inp.lon, inp.now, inp.count);

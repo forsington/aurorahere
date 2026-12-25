@@ -64,7 +64,8 @@ export interface Replay {
   frames: { t: number; made: number; cells: Uint8Array }[];
   kp: KpStep[];
 }
-export interface ReplayInfo { id: string; date: string; kp: number; frames: number }
+/** `at` is the time of the first map. */
+export interface ReplayInfo { id: string; date: string; kp: number; frames: number; at: number }
 
 export const loadReplays = async (): Promise<ReplayInfo[]> => (await get(`${base}data/replay/index.json`)).json();
 

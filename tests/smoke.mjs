@@ -45,9 +45,9 @@ const check = (ok, what) => { console.log(ok ? 'ok  ' : 'FAIL', what); if (!ok) 
 
 const only = words.find((w) => w.startsWith('only='))?.slice(5);
 /** One visit with NOAA and MET Norway answered from fixtures. */
-async function visit(name, { path = '/', grid, kp, time, phone = false, width, act, expect, then, before, noaa = 'up', cloud = 'met-umea.json' }) {
+async function visit(name, { path = '/', grid, kp, time, phone = false, width, act, expect, then, before, noaa = 'up', cloud = 'met-umea.json', zone }) {
   if (only && !name.startsWith(only)) return;
-  const context = await browser.newContext(phone ? { viewport: { width: width ?? 390, height: 844 }, deviceScaleFactor: 2, hasTouch: true, ...phoneKind } : { viewport: { width: 1440, height: 900 } });
+  const context = await browser.newContext(phone ? { viewport: { width: width ?? 390, height: 844 }, deviceScaleFactor: 2, hasTouch: true, ...phoneKind } : { viewport: { width: 1440, height: 900 }, ...(zone && { timezoneId: zone }) });
   const page = Object.assign(await context.newPage(), { noaa, cloud, asked: 0 }), errors = [];
   page.on('pageerror', (e) => errors.push(e.message));
   page.on('console', (m) => { if (m.type() === 'error') errors.push(m.text()); });
@@ -275,18 +275,25 @@ const OFFERS = [
   // The night over Alaska was that of the 19th there, as the strip says too.
   ['cloudy-fairbanks', '64.84,-147.72', tonight('2026-12-28T06:00:00Z', 4, 97), /^(Cloud will|Moln döljer)/, 'See the aurora of 19 January 2026 from here', 'Se norrskenet den 19 januari 2026 härifrån'],
 ];
+OFFERS.push(['cloudy-dawson', '64.06,-139.43', tonight('2026-12-28T05:00:00Z', 4, 97), /^(Cloud will|Moln döljer)/, 'See the aurora of 19 January 2026 from here', 'Se norrskenet den 19 januari 2026 härifrån']);
 const PAGES = { en: '/places/umea/?', sv: '/sv/platser/umea/?' };
+/** What the clock's menu and the strip call the past night. The strip is a picture, so its spoken name is read. */
+const menuSays = async (p) => { await p.click('#past'); const t = await p.locator('#nights button').first().textContent(); await p.click('#past'); return t; };
+const stripSays = (p) => p.getAttribute('#strip', 'aria-valuetext');
 OFFERS.push(['page-umea', null, OFFERS[0][2], OFFERS[0][3], OFFERS[0][4], OFFERS[0][5]]); // the page of a place carries it too
 for (const [name, where, night, expect, en, sv] of OFFERS) for (const [lang, line] of [['en', en], ['sv', sv]]) {
   await visit(`offer-${name}-${lang}`, { ...night, path: where ? `/?at=${where}&lang=${lang}` : PAGES[lang], expect, then: async (p) => {
     const link = p.locator('#storm'), seen = await link.isVisible(), text = seen ? await link.textContent() : null;
     check(text === line, `offer-${name}-${lang}: ${text ? `"${text}"` : 'nothing is offered'}`);
+    const date = (line ?? (name === 'cloudy-invercargill' ? '21 January 2026, 21 januari 2026' : '20 January 2026, 20 januari 2026')).match(lang === 'en' ? /\d+ January 2026/ : /\d+ januari 2026/)[0], entry = await menuSays(p);
+    check(entry.startsWith(`${date}, Kp 7`), `offer-${name}-${lang}: the clock names that night "${entry}"`);
     if (!seen) return;
     const href = await link.getAttribute('href');
     await link.click();
     await p.waitForTimeout(1500);
     const told = async (q) => [await q.textContent('#headline'), await q.textContent('#detail')].join(' '), here = await told(p);
     check(/^(It reached|It was brightest|Det nådde|Det var starkast).*(Cloud is left out here|Molnen är inte medräknade här)/.test(here) && !(await link.isVisible()), `offer-${name}-${lang}: opens the past night: "${here}"`);
+    check((await stripSays(p)).startsWith(date) && (await menuSays(p)) === entry, `offer-${name}-${lang}: the strip says "${await stripSays(p)}"`);
     // The same night, for the same place, as behind the clock.
     await p.click('#past');
     await p.locator('#nights button').last().click();
@@ -299,6 +306,24 @@ for (const [name, where, night, expect, en, sv] of OFFERS) for (const [lang, lin
     await p.goto(new URL(href, p.url()).href);
     await p.waitForTimeout(3000);
     check((await told(p)) === here, `offer-${name}-${lang}: and so does the address of the link`);
+  } });
+}
+
+// The pages of places where the map's time falls on another day than the night's.
+for (const [slug, night, date] of [['fairbanks', tonight('2026-12-28T06:00:00Z', 4, 97), '19 January 2026'], ['hobart', tonight('2026-12-27T12:00:00Z', 4, 97), '20 January 2026']]) {
+  await visit(`date-page-${slug}`, { ...night, path: `/places/${slug}/`, then: async (p) => {
+    const line = await p.textContent('#storm'), entry = await menuSays(p);
+    await p.click('#storm');
+    await p.waitForTimeout(1500);
+    const strip = await stripSays(p);
+    check([line, entry, strip].every((x) => x.includes(date)), `date-page-${slug}: "${line}", "${entry}", "${strip}"`);
+  } });
+}
+// With no place chosen it is the date of the map in UTC, wherever the reader is.
+for (const [zone, lang, date] of [['America/Anchorage', 'en', '20 January 2026'], ['Pacific/Auckland', 'sv', '20 januari 2026']]) {
+  await visit(`date-no-place-${lang}`, { ...active, zone, path: `/?lang=${lang}`, then: async (p) => {
+    const entry = await menuSays(p);
+    check(entry.startsWith(`${date}, Kp 7`), `date-no-place-${lang}: "${entry}" in ${zone}`);
   } });
 }
 

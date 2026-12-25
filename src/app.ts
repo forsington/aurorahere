@@ -6,7 +6,7 @@ import { azEl, clamp, frameAt, norm, add, scale, type V3 } from './core/geo.ts';
 import { lights, moonFrom, starMatrix } from './core/ephemeris.ts';
 import { LIMITS, cloudAt, kpMeasuredTo, type CloudStep } from './core/feeds.ts';
 import { Grid, type Field } from './core/ovation.ts';
-import { HIDES, HOUR, MIN, byEye, covers, fieldAt, liveShare, nextDark, nothingToSee, type Answer, type Night } from './core/outlook.ts';
+import { HIDES, HOUR, MIN, byEye, covers, fieldAt, liveShare, nextDark, nothingToSee, pastNight, type Answer, type Night } from './core/outlook.ts';
 import { moonglow, showing, skyglow } from './core/sky.ts';
 import { groundAt, projectGround, view, type Pose, type View } from './view/camera.ts';
 import { Renderer } from './view/renderer.ts';
@@ -44,7 +44,7 @@ const state = {
   waiting: false, // nothing has come from NOAA for a while
   notice: '', // something to say once, such as a refused location
   answer: null as Answer | null,
-  storm: null as { place: Place; id: string; date: number | null } | null, // the past night on offer. Without a date it could not be seen from here
+  storm: null as { place: Place; id: string; at: number; seen: boolean } | null, // the past night on offer, if it could be seen from here
   limit: [] as [number, number][][],
   eye: 1,
   pose: { lat: 66, lon: 10, far: 2.6, az: 0, pitch: 0, reach: 60 } as Pose,
@@ -65,6 +65,17 @@ const hhmm = (t: number) => fmt({ hour: '2-digit', minute: '2-digit', hourCycle:
 const hm = (t: number) => hhmm(quarter(t));
 const longDate = (t: number) => fmt({ day: 'numeric', month: 'long', year: 'numeric' }).format(t);
 const cap = (x: string) => x[0].toUpperCase() + x.slice(1);
+/**
+ * A past night goes by the date on which it began at the place, wherever the page
+ * names it. With no place chosen it goes by the date of its map in UTC.
+ */
+let began = { place: null as Place | null, at: 0, t: 0 };
+function pastDate(at: number, o: Intl.DateTimeFormatOptions = { day: 'numeric', month: 'long', year: 'numeric' }): string {
+  const p = state.place;
+  if (!p) return fmt({ ...o, timeZone: 'UTC' }).format(at);
+  if (began.place !== p || began.at !== at) began = { place: p, at, t: pastNight(p.lat, p.lon, at).start };
+  return fmt(o).format(began.t);
+}
 const place: Clock = (t) => ({ hour: Number(fmt({ hour: '2-digit', hourCycle: 'h23' }).format(t).slice(0, 2)), date: longDate(t) });
 const nightWord = (i: number) => (state.nights[i] ? word(state.nights[i], clock(), place) : 'day');
 /** A night by the day of its evening. */
@@ -78,7 +89,7 @@ function dayName(i: number): string {
 function nightName(i: number): string {
   const n = state.nights[i], w = nightWord(i);
   if (!n) return '';
-  if (state.replay) return longDate(n.start);
+  if (state.replay) return pastDate(state.replay.grids[0].validAt);
   if (w === 'day') return dayName(i);
   if (w === 'morning') return s.morning;
   if (n.start > clock()) return s.evening;
@@ -87,7 +98,7 @@ function nightName(i: number): string {
 }
 function shortName(i: number): string {
   const n = state.nights[i], w = nightWord(i);
-  if (state.replay) return fmt({ day: 'numeric', month: 'short' }).format(n.start);
+  if (state.replay) return pastDate(state.replay.grids[0].validAt, { day: 'numeric', month: 'short' });
   return w === 'morning' ? s.dawn : w === 'tonight' ? s.tonight : cap(fmt({ weekday: 'short' }).format(evening(n)));
 }
 
@@ -191,7 +202,7 @@ worker.onmessage = (e: MessageEvent<Reply>) => {
     state.limit = r.runs;
     renderer?.setLimit(r.runs);
   } else if (r.kind === 'storm') {
-    if (state.storm && r.answer && byEye(r.answer)) state.storm.date = r.nights[0].start;
+    if (state.storm && r.answer && byEye(r.answer)) state.storm.seen = true;
     say();
   } else {
     state.nights = r.nights;
@@ -763,7 +774,7 @@ const menu = $('nights');
 $('past').title = s.replays;
 $('past').setAttribute('aria-label', s.replays);
 $('past').addEventListener('click', () => {
-  menu.replaceChildren(...replays.map((r) => item(s.replayName(longDate(Date.parse(r.date + 'T18:00Z')), r.kp.toLocaleString(s.locale)), () => void replay(r.id))),
+  menu.replaceChildren(...replays.map((r) => item(s.replayName(pastDate(r.at), r.kp.toLocaleString(s.locale)), () => void replay(r.id))),
     ...(state.replay ? [item(s.backToLive, () => void replay(null))] : []));
   showMenu(!!menu.hidden);
   menu.querySelector('button')?.focus();
@@ -800,16 +811,16 @@ const open = async (id: string): Promise<Past | null> => {
 function offer() {
   const p = state.place, a = state.answer, link = $<HTMLAnchorElement>('storm'), wanted = !!p && !!a && known() && !state.replay && nothingToSee(a);
   if (wanted && state.storm?.place !== p && replays.length) void look(p);
-  const st = state.storm, on = wanted && st?.place === p && st.date !== null;
+  const st = state.storm, on = wanted && st?.place === p && st.seen;
   link.hidden = !on;
   if (!on) return;
   const q = new URLSearchParams({ at: `${p.lat},${p.lon}`, name: p.name, lang: s.code, replay: st.id });
   link.href = `${base}?${q}`;
-  link.textContent = s.storm(longDate(st.date!), p.lat < 0);
+  link.textContent = s.storm(pastDate(st.at), p.lat < 0);
 }
 async function look(p: Place) {
-  const id = replays.reduce((x, r) => (r.kp > x.kp ? r : x)).id;
-  state.storm = { place: p, id, date: null };
+  const { id, at } = replays.reduce((x, r) => (r.kp > x.kp ? r : x));
+  state.storm = { place: p, id, at, seen: false };
   if (stormNight?.id !== id) stormNight = await open(id);
   if (stormNight && state.place === p) ask('storm', stormNight.grids[0].validAt);
 }

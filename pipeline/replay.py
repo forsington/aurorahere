@@ -61,7 +61,7 @@ def pack(name: str, frames, kp, source: str):
     t0, t1 = frames[0][0], frames[-1][0]
     top = max(k for t, k in kp if t0 - 6 * 3600000 < t <= max(t1, t0 + 12 * 3600000))  # the whole night
     print(f"{name}: {len(frames)} grids, Kp {top}, {(folder / f'{name}.png').stat().st_size / 1000:.0f} kB")
-    return {"id": name, "date": dt.datetime.fromtimestamp(t0 / 1000, UTC).strftime("%Y-%m-%d"), "kp": round(top, 1), "frames": len(frames)}
+    return {"id": name, "date": dt.datetime.fromtimestamp(t0 / 1000, UTC).strftime("%Y-%m-%d"), "kp": round(top, 1), "frames": len(frames), "at": t0}
 
 
 def main() -> None:
