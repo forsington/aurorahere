@@ -151,7 +151,7 @@ const isClear = (x: Night['slots'][number]) => (x.cloud ?? 0) <= 0.75;
 /** What each kind of headline promises, and the words for the chance that may stand beside it. */
 const VERBS: [RegExp, RegExp, string[]][] = [
   [/^Look /, /^Titta /, ['good', 'fair']],
-  [/^It may (still )?show faintly/, /^Det kan (ännu )?synas svagt/, ['fair', 'slim']],
+  [/^It may (still )?show faintly/, /^Det kan (fortfarande )?synas svagt/, ['fair', 'slim']],
   [/^Moonlight will probably/, /^Månljuset dränker det troligen/, ['slim', 'hardly']],
   [/^Cloud will/, /^Moln döljer/, ['slim', 'hardly', '']],
   [/^(Probably too faint|Too weak|Not from here|Hard to say|No forecast|It does not get dark|Nothing more)/, /^(Troligen för svagt|För svagt|Inte härifrån|Svårt att säga|Ingen prognos|Det blir inte|Inget mer)/, ['']],

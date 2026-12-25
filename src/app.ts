@@ -807,9 +807,19 @@ const open = async (id: string): Promise<Past | null> => {
   const r = await loadReplay(id).catch(() => null);
   return r && { ...r, grids: r.frames.map((f) => new Grid(f.cells, f.t, f.made)) };
 };
-/** Shows the line, or first finds out whether that night could be seen from here. */
+/**
+ * Shows the line, or first finds out whether that night could be seen from here.
+ * While a past night is on show, the way back stands in its place.
+ */
 function offer() {
-  const p = state.place, a = state.answer, link = $<HTMLAnchorElement>('storm'), wanted = !!p && !!a && known() && !state.replay && nothingToSee(a);
+  const p = state.place, a = state.answer, link = $<HTMLAnchorElement>('storm');
+  if (state.replay) {
+    link.hidden = false;
+    link.href = `${base}?${new URLSearchParams({ ...(p && { at: `${p.lat},${p.lon}`, name: p.name }), lang: s.code })}`;
+    link.textContent = s.backToLive;
+    return;
+  }
+  const wanted = !!p && !!a && known() && nothingToSee(a);
   if (wanted && state.storm?.place !== p && replays.length) void look(p);
   const st = state.storm, on = wanted && st?.place === p && st.seen;
   link.hidden = !on;
@@ -827,8 +837,10 @@ async function look(p: Place) {
 $('storm').addEventListener('click', (e) => {
   if (e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return; // a tab of its own
   e.preventDefault();
-  void replay(state.storm!.id);
-  $('past').focus({ preventScroll: true }); // the way back is there
+  // Opened, the link itself becomes the way back. Followed back, it may have nothing to offer and go away.
+  if (!state.replay) return void replay(state.storm!.id);
+  void replay(null);
+  $('past').focus({ preventScroll: true });
 });
 
 async function replay(id: string | null) {

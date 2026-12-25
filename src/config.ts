@@ -1,5 +1,6 @@
-// Things the owner of a copy of this site may fill in. While a value is empty,
-// nothing is shown for it.
+// Things the owner of a copy of this site may fill in. Nothing is
+// shown for an empty siteUrl, supportUrl or link in tours. weatherUrl and noaaUrl
+// are the addresses the data is fetched from, and must stay filled in.
 export const config = {
   /** Address the site is served from, for canonical links and the sitemap. */
   siteUrl: '',

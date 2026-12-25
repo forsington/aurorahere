@@ -277,6 +277,10 @@ const OFFERS = [
 ];
 OFFERS.push(['cloudy-dawson', '64.06,-139.43', tonight('2026-12-28T05:00:00Z', 4, 97), /^(Cloud will|Moln döljer)/, 'See the aurora of 19 January 2026 from here', 'Se norrskenet den 19 januari 2026 härifrån']);
 const PAGES = { en: '/places/umea/?', sv: '/sv/platser/umea/?' };
+/** During a replay the way back stands where the offer does. */
+const BACK = { en: 'Back to tonight', sv: 'Tillbaka till nu' };
+const wayBack = async (p, lang) => (await p.isVisible('#storm')) && (await p.textContent('#storm')) === BACK[lang] && !(await p.getAttribute('#storm', 'href')).includes('replay');
+const focused = (p) => p.evaluate(() => document.activeElement?.id);
 /** What the clock's menu and the strip call the past night. The strip is a picture, so its spoken name is read. */
 const menuSays = async (p) => { await p.click('#past'); const t = await p.locator('#nights button').first().textContent(); await p.click('#past'); return t; };
 const stripSays = (p) => p.getAttribute('#strip', 'aria-valuetext');
@@ -289,10 +293,12 @@ for (const [name, where, night, expect, en, sv] of OFFERS) for (const [lang, lin
     check(entry.startsWith(`${date}, Kp 7`), `offer-${name}-${lang}: the clock names that night "${entry}"`);
     if (!seen) return;
     const href = await link.getAttribute('href');
-    await link.click();
+    await link.focus();
+    await p.keyboard.press('Enter');
     await p.waitForTimeout(1500);
+    check((await focused(p)) === 'storm', `offer-${name}-${lang}: the focus is on the way back`);
     const told = async (q) => [await q.textContent('#headline'), await q.textContent('#detail')].join(' '), here = await told(p);
-    check(/^(It reached|It was brightest|Det nådde|Det var starkast).*(Cloud is left out here|Molnen är inte medräknade här)/.test(here) && !(await link.isVisible()), `offer-${name}-${lang}: opens the past night: "${here}"`);
+    check(/^(It reached|It was brightest|Det stod|Det var starkast).*(Cloud is left out here|Molnen är inte med här)/.test(here) && (await wayBack(p, lang)), `offer-${name}-${lang}: opens the past night: "${here}"`);
     check((await stripSays(p)).startsWith(date) && (await menuSays(p)) === entry, `offer-${name}-${lang}: the strip says "${await stripSays(p)}"`);
     // The same night, for the same place, as behind the clock.
     await p.click('#past');
@@ -303,9 +309,28 @@ for (const [name, where, night, expect, en, sv] of OFFERS) for (const [lang, lin
     await p.locator('#nights button').first().click();
     await p.waitForTimeout(1500);
     check((await told(p)) === here, `offer-${name}-${lang}: the clock opens the same`);
+    await link.focus();
+    await p.keyboard.press('Enter');
+    await p.waitForTimeout(1500);
+    check((await link.textContent()) === line && expect.test(await p.textContent('#headline')) && (await focused(p)) === 'past', `offer-${name}-${lang}: the way back leads to tonight, the focus to the clock`);
     await p.goto(new URL(href, p.url()).href);
     await p.waitForTimeout(3000);
-    check((await told(p)) === here, `offer-${name}-${lang}: and so does the address of the link`);
+    check((await told(p)) === here && (await wayBack(p, lang)), `offer-${name}-${lang}: and so does the address of the link`);
+  } });
+}
+
+// Any past night has the way back, on a night that offers nothing, on a phone, and with no place chosen. After it, nothing stands there.
+for (const [name, where, phone, width] of [['good', '?at=63.83,20.26&', false], ['phone', '?at=63.83,20.26&', true, 320], ['globe', '?', false]]) for (const lang of ['en', 'sv']) {
+  await visit(`way-back-${name}-${lang}`, { ...tonight('2026-12-27T19:00:00Z', 5, 0), phone, width, path: `/${where}lang=${lang}`, then: async (p) => {
+    const before = await p.isVisible('#storm');
+    await p.click('#past');
+    await p.locator('#nights button').first().click();
+    await p.waitForTimeout(3000);
+    const there = await wayBack(p, lang), box = await p.locator('#storm').boundingBox(), fits = box.x >= 0 && box.x + box.width <= p.viewportSize().width;
+    await p.screenshot({ path: `shots/smoke-way-back-${name}-${lang}-replay.png` });
+    await p.click('#storm');
+    await p.waitForTimeout(3000);
+    check(!before && there && fits && !(await p.isVisible('#storm')) && (await focused(p)) === 'past', `way-back-${name}-${lang}: there during the past night, gone after it`);
   } });
 }
 

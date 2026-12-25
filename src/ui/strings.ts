@@ -232,7 +232,7 @@ export const sv: Strings = {
   locale: 'sv-SE',
   where: 'Var är du?',
   locate: 'Använd min plats',
-  noLocation: 'Webbläsaren delade ingen plats. Sök, eller klicka på jordklotet.',
+  noLocation: 'Webbläsaren delade inte din plats. Sök, eller klicka på jordklotet.',
   noPlace: 'Hittar ingen plats med det namnet.',
   noPlaces: 'Det gick inte att hämta listan över platser.',
   sky: 'Din himmel',
@@ -253,7 +253,7 @@ export const sv: Strings = {
   dawn: 'Morgon',
   near: (n) => `Nära ${n}`,
   compass: ['N', 'NO', 'O', 'SO', 'S', 'SV', 'V', 'NV'],
-  fists: (d) => (d === 5 ? 'En halv knytnäve, 5°' : `${whole(d)} ${d === 10 ? 'knytnäve' : 'knytnävar'}, ${d}°`),
+  fists: (d) => (d === 5 ? 'En halv knytnäve, 5°' : `${whole(d)} ${d < 20 ? 'knytnäve' : 'knytnävar'}, ${d}°`),
   chance: (c) => words(c, ['god chans', 'viss chans', 'liten chans', 'knappt någon chans']),
   ifClear: 'om det är klart',
   cameraOnly: 'bara med kamera',
@@ -276,14 +276,14 @@ export const sv: Strings = {
   replayName: (d, kp) => `${d}, Kp ${kp}`,
   storm: (d, south) => `Se ${lightsOf(south).sv}et den ${d} härifrån`,
   darkFrom: (d) => `Mörkt nog igen från omkring ${d}.`,
-  daylight: { headline: 'Det var dag här då.', detail: '' },
-  noGrid: 'NOAA:s karta svarar inte, så bilden bygger på Kp-prognosen.',
+  daylight: { headline: 'Då var det dag här.', detail: '' },
+  noGrid: 'NOAA:s karta går inte att hämta, så bilden bygger på Kp-prognosen.',
   oldGrid: (d, t) => `NOAA:s senaste karta är från ${d} kl. ${t}, så bilden bygger på Kp-prognosen.`,
-  noKp: 'NOAA:s Kp-prognos svarar inte, så det finns bara kartan för de närmaste timmarna.',
+  noKp: 'NOAA:s Kp-prognos går inte att hämta, så det finns bara kartan för de närmaste timmarna.',
   oldKp: (d, t) => `NOAA:s Kp-prognos har inte uppdaterats sedan ${d} kl. ${t}.`,
   noCloud: 'Ingen molnprognos just nu.',
   oldCloud: (d, t) => `Molnprognosen är från ${d} kl. ${t}.`,
-  drawnShort: 'Formerna är tecknade. Ljusstyrkan och platsen kommer från NOAA.',
+  drawnShort: 'Formerna är ritade. Ljusstyrkan och platsen kommer från NOAA.',
   tours: (c, cc, south) => `Guidade ${lightsOf(south).sv}sturer ${cc === 'IS' || cc === 'GL' ? 'på' : 'i'} ${c} (annonslänk)`,
   answer(a, tell) {
     const { time, night, word, past } = tell, morning = word(a.night) === 'morning', byDay = word(a.night) === 'day';
@@ -294,15 +294,15 @@ export const sv: Strings = {
     const later = a.better !== null && `${word(a.better) === 'tonight' ? 'I kväll' : night(a.better)} ser bättre ut${a.betterClear ? '' : ', om det är klart'}.`;
     const el = five(a.el), top = five(a.top), full = fills(a);
     if (past) {
-      const clear = 'Molnen är inte medräknade här.';
+      const clear = 'Molnen är inte med här.';
       if (a.outcome === 'light') return { headline: 'Det blev inte tillräckligt mörkt här.', detail: '' };
       if (a.outcome === 'inside') return { headline: 'Svårt att säga för den här platsen.', detail: `${INSIDE.sv(sken)} ${clear}` };
       if (a.outcome === 'none' || a.outcome === 'unknown') return { headline: 'Det syntes inte härifrån.', detail: a.drowned ? 'Himlen var för ljus.' : a.weak ? `${capital(sken)}et var för svagt.` : `${capital(sken)}et höll sig för långt bort.` };
       const hours = single ? `omkring ${time(a.at)}` : range;
-      if (a.outcome === 'faint') return { headline: `Det kan ha synts svagt ${hours}.`, detail: `${full ? 'Det nådde rakt över dig.' : `Omkring ${el} grader upp i ${dir}.`} ${clear}` };
-      if (a.outcome === 'camera') return { headline: `Troligen för svagt för ögat ${hours}.`, detail: `En kamera kunde kanske fånga ett sken ${full ? 'rakt ovanför' : `i ${dir}`}. ${clear}` };
+      if (a.outcome === 'faint') return { headline: `Det kan ha synts svagt ${hours}.`, detail: `${full ? 'Det stod rakt över dig.' : `Omkring ${el} grader upp i ${dir}.`} ${clear}` };
+      if (a.outcome === 'camera') return { headline: `Troligen för svagt för ögat ${hours}.`, detail: `En kamera kunde kanske ha fångat ett sken ${full ? 'rakt ovanför' : `i ${dir}`}. ${clear}` };
       return {
-        headline: a.outcome === 'overhead' ? `Det nådde rakt över dig ${hours}.` : `Det var starkast i ${dir} ${hours}.`,
+        headline: a.outcome === 'overhead' ? `Det stod rakt över dig ${hours}.` : `Det var starkast i ${dir} ${hours}.`,
         detail: join(!full && (top > el ? `Omkring ${el} grader upp. Svagare ljus nådde upp till ${top} grader.` : `Omkring ${el} grader upp.`), clear),
       };
     }
@@ -322,7 +322,7 @@ export const sv: Strings = {
     if (a.outcome === 'none') return a.weak && !a.drowned
       ? { headline: `För svagt för att synas ${when}.`, detail: join(`${capital(sken)}et är nära, men det är knappt något ljus i det.`, later) }
       : { headline: `Inte härifrån ${when}.`, detail: join(a.drowned ? 'Himlen är för ljus.' : `${capital(sken)}et håller sig för långt bort.`, later) };
-    const height = a.el >= 60 ? 'Det bör stå högt över dig.' : full ? 'Det bör nå ända upp rakt över dig.'
+    const height = a.el >= 60 ? 'Det bör stå högt över dig.' : full ? 'Det bör stå rakt över dig.'
       : a.top > a.el * 1.8 && a.top >= 25 ? `Det är starkast omkring ${el} grader upp i ${dir} och når upp till ${top} grader.`
         : `${el < 20 ? 'Lågt, omkring' : 'Omkring'} ${el} grader upp i ${dir}.`;
     const gap = (g: Gap) => {
@@ -342,14 +342,14 @@ export const sv: Strings = {
     const odds = `${capital(sv.chance(a.chance))} att få se det${sky ? `, ${sky}` : ''}.`;
     if (a.outcome === 'faint' || a.doubt) {
       return {
-        headline: a.doubt === 'moon' ? `Månljuset dränker det troligen ${when}.` : when.startsWith('under') ? 'Det kan ännu synas svagt i natt.' : `Det kan synas svagt ${when}.`,
-        detail: join(odds, `Bäst ${a.now && a.at - a.from < 1800000 ? 'nu' : `omkring ${time(a.at)}${day(a.at)}`}, ${a.el >= 60 ? 'högt över dig' : full ? 'då det bör nå rakt över dig' : `omkring ${el} grader upp i ${dir}`}.`, a.cloud === 'some' && 'Moln kan dölja det.', a.moon && a.doubt !== 'moon' && 'Månljuset gör det svårare.', later),
+        headline: a.doubt === 'moon' ? `Månljuset dränker det troligen ${when}.` : when.startsWith('under') ? 'Det kan fortfarande synas svagt i natt.' : `Det kan synas svagt ${when}.`,
+        detail: join(odds, `Bäst ${a.now && a.at - a.from < 1800000 ? 'nu' : `omkring ${time(a.at)}${day(a.at)}`}, ${a.el >= 60 ? 'högt över dig' : full ? 'då det bör stå rakt över dig' : `omkring ${el} grader upp i ${dir}`}.`, a.cloud === 'some' && 'Moln kan dölja det.', a.moon && a.doubt !== 'moon' && 'Månljuset gör det svårare.', later),
       };
     }
     if (a.outcome === 'camera') {
       return {
         headline: `Troligen för svagt för ögat ${when}.`,
-        detail: join(`En kamera kan kanske fånga ett sken${full ? ' rakt ovanför' : `${a.el < 25 ? ' lågt' : ''} i ${dir}`} ${a.now ? 'nu' : `omkring ${time(a.at)}${day(a.at)}`}${sky ? `, ${sky}` : ''}.`, a.cloud === 'some' && 'Moln kan dölja det.', later),
+        detail: join(`En kamera kan kanske fånga ett sken${full ? ' rakt ovanför' : `${a.el < 25 ? ' lågt' : ''} i ${dir}`} ${a.now ? 'just nu' : `omkring ${time(a.at)}${day(a.at)}`}${sky ? `, ${sky}` : ''}.`, a.cloud === 'some' && 'Moln kan dölja det.', later),
       };
     }
     return {
