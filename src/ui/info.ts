@@ -25,6 +25,8 @@ export interface Facts {
 const HOUR = 3600000;
 const a = (href: string, text: string) => `<a href="${href}" target="_blank" rel="noopener">${text}</a>`;
 
+const CC_BY = a('https://creativecommons.org/licenses/by/4.0/', 'CC BY 4.0');
+
 export function infoHtml(f: Facts): string {
   const L = (en: string, sv: string) => (f.sv ? sv : en), sken = lightsOf(f.south).sv;
   const lo = f.now - 12 * HOUR, hi = f.now + 72 * HOUR;
@@ -77,10 +79,10 @@ ${rows && !f.replay ? `<div class="age">${rows}</div>` : ''}
 <h3>${L('Sources', 'Källor')}</h3>
 <ul>
 <li>${L('Aurora, solar wind and Kp', `${sken[0].toUpperCase()}${sken.slice(1)}, solvind och Kp`)}: ${a('https://www.spaceweather.gov/products/aurora-30-minute-forecast', 'NOAA Space Weather Prediction Center')}</li>
-<li>${L('Cloud', 'Moln')}: ${a('https://api.met.no/', 'MET Norway')}, ${a('https://creativecommons.org/licenses/by/4.0/', 'CC BY 4.0')}</li>
-<li>${L('Earth’s magnetic field', 'Jordens magnetfält')}: ${a('https://doi.org/10.5281/zenodo.14012302', 'IGRF-14')}, IAGA</li>
-<li>${L('Past Kp', 'Tidigare Kp')}: ${a('https://kp.gfz.de/', 'GFZ Helmholtz Centre')}, CC BY 4.0</li>
-<li>${L('Places', 'Orter')}: ${a('https://www.geonames.org/', 'GeoNames')}, CC BY 4.0</li>
+<li>${L('Cloud', 'Moln')}: ${a('https://api.met.no/', 'MET Norway')}, ${CC_BY}</li>
+<li>${L('Earth’s magnetic field', 'Jordens magnetfält')}: ${a('https://doi.org/10.5281/zenodo.14012302', 'IGRF-14')}, IAGA, ${CC_BY}. ${L('Simplified here to a centred dipole.', 'Här förenklat till en centrerad dipol.')}</li>
+<li>${L('Past Kp', 'Tidigare Kp')}: ${a('https://kp.gfz.de/', 'GFZ Helmholtz Centre for Geosciences')}, ${CC_BY}. ${L('Used here to fit the oval and to count nights.', 'Använt här för att anpassa ovalen och räkna nätter.')} Matzka, J., Stolle, C., Yamazaki, Y., Bronkalla, O. and Morschhauser, A., 2021. The geomagnetic Kp index and derived indices of geomagnetic activity. Space Weather, ${a('https://doi.org/10.1029/2020SW002641', 'https://doi.org/10.1029/2020SW002641')}</li>
+<li>${L('Places and city lights', 'Orter och stadsljus')}: ${a('https://www.geonames.org/', 'GeoNames')}, ${CC_BY}. ${L('Changed here: a selection, with rounded positions and three names of our own.', 'Ändrat här: ett urval, med avrundade lägen och tre egna namn.')}</li>
 <li>${L('Coastlines', 'Kustlinjer')}: ${a('https://www.naturalearthdata.com/', 'Natural Earth')}</li>
 <li>${L('Stars', 'Stjärnor')}: ${a('https://www.wikidata.org/', 'Wikidata')}, CC0</li>
 <li>${L('The storm of 20 January 2026 (the 19th or 21st where the night began on that local date): NOAA’s file, kept by the', 'Stormen den 20 januari 2026 (den 19 eller 21 där natten började på det lokala datumet): NOAA:s fil, sparad av')} ${a('https://web.archive.org/', 'Internet Archive')}</li>

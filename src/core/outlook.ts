@@ -89,7 +89,7 @@ const seen = (margin: number) => (margin <= 0 ? 0 : 1 / (1 + margin ** -3.5));
 /** What cloud leaves of the chance. */
 export const through = (cloud: number | null) => 1 - (cloud ?? 0) * 0.97;
 
-/** The display fills the sky: straight up there is at least a third of the brightest light. */
+/** The display fills the sky: its brightest part stands 60 degrees up or more, or straight up there is at least a third of the brightest light. */
 export const fills = (look: Pick<Look, 'el' | 'top'>) => look.el >= 60 || look.top >= 85;
 
 export function outcomeOf(look: Look, sky: number, sun: number): Outcome {

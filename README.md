@@ -53,11 +53,11 @@ The rule has two parts. The glow must be as bright as 1 kR, class I on the usual
 
 The 40% has no source of its own. It is the number that makes this model agree with NOAA's line both under the oval and far from it. An arc of 9 kR low in the north, as in Stockholm at Kp 5, could well be seen from a dark place with a free horizon. This page then says "it may show faintly", because NOAA's line says no.
 
-The headline says "look" only when the chance is fair or good. When it is slim, the headline names what stands in the way (cloud, moonlight or faint light) and the best hours follow in the text.
+The chance is given in four words: good (from 0.6), fair (from 0.3), slim (from 0.05) and hardly any. The headline says "look" only when it is fair or good. When it is slim or there is hardly any, the headline names what stands in the way (cloud, moonlight or faint light) and the best hours follow in the text.
 
 When tonight has nothing to show (cloud or moonlight hides it, it is too faint or too far away, or it does not get dark), a line under the answer leads to the recorded storm of 20 January 2026 as it stood over the same place. It is left out where that storm could not have been seen by eye. The page names the night by the local date on which it began there, so the same storm is called 19 January in Alaska and 21 January in New Zealand.
 
-The sentence gives a height and a direction when the light is a band or a glow in one part of the sky, and they are those of its brightest part. When the light straight up is at least a third as bright as that, the display fills the sky: the page then says overhead and gives no height. An even layer always looks brightest 10 to 15 degrees up, because that is where one looks through most of it.
+The sentence gives a height and a direction when the light is a band or a glow in one part of the sky, and they are those of its brightest part. The display fills the sky when that part stands 60 degrees up or more, or when the light straight up is at least a third as bright as it. The page then says overhead and gives no height. An even layer always looks brightest 10 to 15 degrees up, because that is where one looks through most of it.
 
 The Kp from which each place first gets an answer, on a dark night without a Moon (`TABLE=1 node --test tests/calibration.test.ts`):
 
@@ -89,6 +89,8 @@ The Kp from which each place first gets an answer, on a dark night without a Moo
 | Invercargill | 3.0 | 6.7 | 6.9 | -0.2 | 4 |
 | Hobart | 2.9 | 6.7 | 6.9 | -0.3 | 4 |
 | Queenstown | 3.7 | 7.4 | 7.3 | +0.2 | not listed |
+
+"Off by" is taken before rounding, in steps of 0.05, so it can differ by 0.1 from what the two rounded columns beside it give.
 
 NOAA's view line is equation 2 of [Case and others, 2016](https://doi.org/10.1002/2015SW001320), laid on the same fitted oval, with its peak looked for every tenth of a degree. The worst miss is 1.7, in Umeå, where NOAA's rule is unsteady: with whole degrees it says 2.5, with half degrees 0. The test fails at 1.85 either way, and that bound rests on the unsteady 0.7 in Umeå. The aim was 1.5, and that cannot be had with room to spare: Winnipeg at Kp 4.7 has more light at every height than Umeå at Kp 2, yet NOAA's rule starts at 6.2 in the one and 0.7 in the other. With this oval and NOAA's rule taken in tenths of a degree, any rule that goes by brightness misses one of them by about 1.45 or more. With whole degrees that argument falls.
 
@@ -125,7 +127,7 @@ Places well inside the oval, such as Longyearbyen, Ilulissat and Inuvik, get no 
 | `uv run pipeline/stars.py` | rebuild one dataset. Also `land.py`, `places.py`, `replay.py`. `archive.py` and then `fit_oval.py` rebuild the oval model |
 | `node pipeline/nights.ts` | nights in a hundred for the place pages, from GFZ's Kp record. Takes about five minutes. The Kp record is in `fixtures/`. `pipeline/choose.ts` picks the places |
 
-`src/config.ts` holds the site address, a support link, links for guided trips by country, and the address of the weather proxy. While a value is empty, nothing is shown for it. `NEEDS.md` lists what a full version would take.
+`src/config.ts` holds the site address (`siteUrl`), a support link (`supportUrl`) and links for guided trips by country (`tours`). They are empty now, and nothing is shown for an empty one. It also holds `structure`, which draws the folds and rays, and the addresses that the cloud forecast (`weatherUrl`) and NOAA's files (`noaaUrl`) are fetched from. Both addresses must stay filled in. `NEEDS.md` lists what a full version would take.
 
 ## Putting it online
 

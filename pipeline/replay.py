@@ -69,7 +69,7 @@ def main() -> None:
     index = []
     for name, stamp in STORMS:
         storm = read(fetch(f"https://web.archive.org/web/{stamp}id_/https://{src}", f"wayback/{stamp}.json").read_bytes())
-        index.append(pack(name, [storm], gfz_kp(storm[0], storm[0]), f"NOAA SWPC, by way of web.archive.org capture {stamp}"))
+        index.append(pack(name, [storm], gfz_kp(storm[0], storm[0]), f"Map: NOAA SWPC, by way of web.archive.org capture {stamp}. Kp: GFZ Helmholtz Centre for Geosciences, CC BY 4.0, https://doi.org/10.1029/2020SW002641"))
     grids = sorted((ROOT / "fixtures" / "recorded").glob("*/ovation_aurora_latest.json.gz"))
     for name in sys.argv[1:]:
         # Half-hour steps from early afternoon to the next morning, in European time.
