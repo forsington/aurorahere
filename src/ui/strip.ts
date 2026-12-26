@@ -7,6 +7,7 @@ import { ELEVATIONS, eyeNeeds, showing } from '../core/sky.ts';
 
 export interface StripModel {
   nights: Night[];
+  past: boolean; // a replay: hours told by Kp and not by a map lose their colour
   answer: Answer | null;
   names: string[]; // one for each night
   short: string[]; // for where the name does not fit
@@ -61,7 +62,7 @@ export class Strip {
     g.setTransform(dpr, 0, 0, dpr, 0, 0);
     g.clearRect(0, 0, w, h);
     if (this.artFor !== m.nights) {
-      this.art = m.nights.map(paint);
+      this.art = m.nights.map((n) => paint(n, m.past));
       this.artFor = m.nights;
     }
     // Tonight gets the most room.
@@ -211,14 +212,19 @@ export class Strip {
   }
 }
 
+/** How much of its colour the modelled light of a past night loses. All of it would look like cloud. */
+const GREY = 0.7;
+/** The grey that is as bright as a colour. */
+const asGrey = (c: number[]) => (0.2126 * c[0] ** 2.2 + 0.7152 * c[1] ** 2.2 + 0.0722 * c[2] ** 2.2) ** (1 / 2.2);
+
 /** One pixel for each slot across and one for each degree up. */
-function paint(n: Night): HTMLCanvasElement {
+function paint(n: Night, past: boolean): HTMLCanvasElement {
   const c = document.createElement('canvas');
   c.width = n.slots.length;
   c.height = 90;
   const g = c.getContext('2d')!, img = g.createImageData(c.width, 90);
   n.slots.forEach((s, x) => {
-    const lightSky = skyColour(s.sun);
+    const lightSky = skyColour(s.sun), modelled = past ? GREY * (1 - s.live) : 0;
     for (let y = 0; y < 90; y++) {
       const el = 90 - y;
       let i = 1;
@@ -228,9 +234,8 @@ function paint(n: Night): HTMLCanvasElement {
       // Hardly there below what the eye needs, and by brightness above it, so that a storm has a shape.
       const a = 0.95 * (1 - Math.exp(-((kR / 14) ** 0.85))) * smooth(0.15, 1.1, kR / eyeNeeds(s.sky)) * (0.3 + 0.7 * showing(s.look.margin));
       const k = (y * c.width + x) * 4;
-      img.data[k] = lightSky[0] * (1 - a) + (60 + 60 * a * a) * a;
-      img.data[k + 1] = lightSky[1] * (1 - a) + 238 * a;
-      img.data[k + 2] = lightSky[2] * (1 - a) + (130 + 40 * a) * a;
+      const light = [60 + 60 * a * a, 238, 130 + 40 * a], grey = asGrey(light);
+      for (let j = 0; j < 3; j++) img.data[k + j] = lightSky[j] * (1 - a) + (light[j] * (1 - modelled) + grey * modelled) * a;
       img.data[k + 3] = 255;
     }
   });

@@ -57,7 +57,7 @@ The chance is given in four words: good (from 0.6), fair (from 0.3), slim (from 
 
 When tonight has nothing to show (cloud or moonlight hides it, it is too faint or too far away, or it does not get dark), a line under the answer leads to the recorded storm of 20 January 2026 as it stood over the same place. It is left out where that storm could not have been seen by eye. While that night is on show, the same line reads "Back to tonight" and leads back. The page names the night by the local date on which it began there, so the same storm is called 19 January in Alaska and 21 January in New Zealand.
 
-The clock button lists that storm and one more night, 24 December 2026 (Kp 5.7), which this project recorded itself: 17 of NOAA's maps, about half an hour apart, for 14:03 to 22:04 UTC. Between them the page eases from one map to the next. Up to an hour outside them it keeps the nearest map, then passes over to a model from the measured Kp within the second hour. The words beside the date on the timeline say which it is: "NOAA's map" or "modelled from the measured Kp".
+The clock button lists that storm and one more night, 24 December 2026 (Kp 5.7), which this project recorded itself: 17 of NOAA's maps, about half an hour apart, for 14:03 to 22:04 UTC. Between them the page eases from one map to the next. Up to an hour outside them it keeps the nearest map, then passes over to a model from the measured Kp within the second hour. The words beside the date on the timeline say which it is: "NOAA's map" or "modelled from the measured Kp". On the timeline of a past night, green light comes from NOAA's maps, and greyish light, just as bright, from the model.
 
 The sentence gives a height and a direction when the light is a band or a glow in one part of the sky, and they are those of its brightest part. The display fills the sky when that part stands 60 degrees up or more, or when the light straight up is at least a third as bright as it. The page then says overhead and gives no height. An even layer always looks brightest 10 to 15 degrees up, because that is where one looks through most of it.
 
@@ -164,7 +164,6 @@ The cloud forecast comes from MET Norway, straight from each visitor's browser. 
 - Magnetic latitude comes from a centred dipole with a correction from the fit. It can be a degree or two off.
 - NOAA's grid stops at 100, so the very strongest storms look flatter than they are.
 - The storm of 20 January has one real map. The rest of that night is modelled from the Kp that was measured. The night of 24 December has real maps for eight hours, and the rest of it is modelled in the same way. In Alaska and Greenland the answer for that night rests mostly on the modelled hours.
-- The timeline does not show where a past night's maps begin and end. The words beside the date change as you move along it. On 24 December the light after midnight in northern Sweden is the model's, and NOAA's maps were fading when they ended.
 - Text and controls keep their size on a 4K screen at normal density, and look small there.
 - `pipeline/stars.py` has not been run in its final form against Wikidata's live service, which was in an outage. The star file comes from an earlier, shorter query.
 

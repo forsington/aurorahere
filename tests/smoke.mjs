@@ -403,6 +403,24 @@ for (const [lang, date, map, model, back] of [['en', '24 December 2026', 'NOAAâ€
     check((await p.textContent('#storm')) === offered && (await p.textContent('#headline')) === said, `recorded-menu-${lang}: back to tonight`);
   } });
 }
+// On the strip the modelled light of a past night is greyish, the mapped light and the live nights' forecast green.
+const colour = (p, iso) => p.evaluate((t) => {
+  const c = document.querySelector('#strip'), n = app.state.nights, x = Math.round(((t - n[0].start) / (n[0].end - n[0].start)) * c.width);
+  const d = c.getContext('2d').getImageData(x, 0, 1, c.height).data, rows = [];
+  for (let y = Math.round(c.height * 0.45); y < c.height * 0.75; y++) rows.push([d[y * 4], d[y * 4 + 1], d[y * 4 + 2]]);
+  const [r, g, b] = [0, 1, 2].map((k) => rows.map((q) => q[k]).sort((u, v) => u - v)[rows.length >> 1]); // the middle one, past the Moon's line
+  return { green: (g - r) / g, g };
+}, Date.parse(iso));
+for (const [id, mapped, modelled] of [['2026-01-20', '2026-01-20T17:20:00Z', '2026-01-20T23:00:00Z'], ['2026-12-24', '2026-12-24T19:00:00Z', '2026-12-25T00:15:00Z']]) {
+  await visit(`recorded-strip-${id}`, { ...OFFERS[0][2], path: `/?at=67.86,20.23&name=Kiruna&lang=en&probe&replay=${id}`, then: async (p) => {
+    const a = await colour(p, mapped), b = await colour(p, modelled);
+    check(a.green > 0.5 && b.green > 0.05 && b.green < 0.35 && b.g > 50, `recorded-strip-${id}: green ${a.green.toFixed(2)} from the map, ${b.green.toFixed(2)} from the model, which is lit (${b.g})`);
+  } });
+}
+await visit('recorded-strip-live', { ...OFFERS[0][2], path: '/?at=67.86,20.23&name=Kiruna&lang=en&probe', then: async (p) => {
+  const t = await p.evaluate(() => app.state.nights[0].slots.filter((x) => x.live === 0 && x.sun < -12).reduce((a, x) => (x.look.margin > a.look.margin ? x : a)).t), c = await colour(p, new Date(t).toISOString());
+  check(c.green > 0.5, `recorded-strip-live: green ${c.green.toFixed(2)} in an hour told by Kp`);
+} });
 await visit('recorded-address', { ...OFFERS[0][2], path: '/?at=67.86,20.23&replay=2026-12-24&name=Kiruna&lang=en', then: async (p) => {
   check((await stripSays(p)).startsWith('24 December 2026') && (await p.textContent('#storm')) === 'Back to tonight', `recorded-address: "${await stripSays(p)}"`);
   await p.click('#storm');

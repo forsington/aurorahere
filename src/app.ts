@@ -555,7 +555,7 @@ function paint() {
   });
   if (strip) {
     strips.draw({
-      nights: state.nights, answer: state.answer, t: state.t, now: clock(),
+      nights: state.nights, past: !!state.replay, answer: state.answer, t: state.t, now: clock(),
       names: state.nights.map((_, i) => nightName(i)),
       short: state.nights.map((_, i) => shortName(i)),
       tags: state.nights.map((n) => (state.replay ? (mapShare(inputs(), state.t) >= 1 ? s.fromMap : s.fromKp)
