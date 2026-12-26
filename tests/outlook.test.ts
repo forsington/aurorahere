@@ -9,7 +9,7 @@ import { KpOval } from '../src/core/oval.ts';
 import { Grid, parseOvation } from '../src/core/ovation.ts';
 import { frameAt } from '../src/core/geo.ts';
 import { glow } from '../src/core/sky.ts';
-import { brief, evening, minute, quarter, word, type Clock } from '../src/ui/nights.ts';
+import { brief, evening, localeOf, minute, quarter, word, type Clock } from '../src/ui/nights.ts';
 import { en, lightsOf, sv, type Telling } from '../src/ui/strings.ts';
 import { REFERENCES } from './places.ts';
 import { json } from './helpers.ts';
@@ -17,7 +17,7 @@ import { json } from './helpers.ts';
 const T = Date.parse('2026-12-24T17:00:00Z');
 const steady = (kp: number): KpStep[] => Array.from({ length: 40 }, (_, i) => ({ t: T - 24 * HOUR + i * 3 * HOUR, kp, forecast: i > 8 }));
 const at = (lat: number, lon: number, kp: number, more: Partial<Inputs> = {}): Inputs => ({ lat, lon, now: T, live: null, kp: steady(kp), clouds: [], ...more });
-const ctx: Telling = { time: (t) => new Date(quarter(t)).toISOString().slice(11, 16), night: () => 'Friday night', word: (i) => (i ? 'day' : 'tonight'), past: false, south: false };
+const ctx: Telling = { time: (t) => new Date(quarter(t)).toISOString().slice(11, 16), hour: (t) => new Date(quarter(t)).getUTCHours(), night: () => 'Friday night', word: (i) => (i ? 'day' : 'tonight'), past: false, south: false };
 const tell = (inp: Inputs) => answer(outlook(inp), inp.now)!;
 
 test('Kp and cloud files are read', () => {
@@ -290,7 +290,7 @@ test('by the clock at the place: every night in the text goes by its right name'
       const a = answer(all, now)!, f = (o: Intl.DateTimeFormatOptions, t: number) => new Intl.DateTimeFormat(s.locale, { timeZone: zone, ...o }).format(t);
       const hourOf = (t: number) => Number(f({ hour: '2-digit', hourCycle: 'h23' }, t).slice(0, 2)), dayOf = (t: number) => f({ weekday: 'long' }, t);
       const time = (t: number) => f({ hour: '2-digit', minute: '2-digit', hourCycle: 'h23' }, quarter(t)), clock: Clock = (t) => ({ hour: hourOf(t), date: f({ day: 'numeric', month: 'long' }, t) });
-      const { headline, detail } = s.answer(a, { time, past: false, south: lat < 0, word: (i) => word(all[i], now, clock), night: (i) => { const d = dayOf(evening(all[i])); return s === en ? `${d} night` : `${d[0].toUpperCase()}${d.slice(1)} kväll`; } });
+      const { headline, detail } = s.answer(a, { time, hour: (t) => hourOf(quarter(t)), past: false, south: lat < 0, word: (i) => word(all[i], now, clock), night: (i) => { const d = dayOf(evening(all[i])); return s === en ? `${d} night` : `${d[0].toUpperCase()}${d.slice(1)} kväll`; } });
       const text = `${headline} ${detail}`, hour = hourOf(now), what = `${place} ${time(now)}: ${text}`;
       if (process.env.WALK) console.log(what);
       assert.doesNotMatch(text, /undefined/);
@@ -359,7 +359,7 @@ test('a quarter of an hour between clouds is told as cloud, with the time below'
   const clouds = [c(T - 5 * HOUR, 0.97), c(gap - HOUR / 4, 0.97), c(gap, 0.6), c(gap + HOUR / 4, 0.97), c(T + 80 * HOUR, 0.97)];
   const a = tell(at(69.65, 18.96, 4, { clouds })), e = en.answer(a, ctx), v = sv.answer(a, ctx);
   assert.equal(e.headline, 'Cloud will probably hide it tonight.');
-  assert.match(e.detail, /^Behind the cloud: it should reach overhead\. Slim chance of seeing it around 01:15, if the cloud thins\./);
+  assert.match(e.detail, /^Behind the cloud it should reach overhead\. Slim chance of seeing it around 01:15, if the cloud thins\./);
   assert.match(v.headline, /^Moln döljer det troligen i (kväll|kväll och i natt|natt)\.$/);
   assert.match(v.detail, /Liten chans att få se det omkring 01:15, om molnen tunnas ut\./);
 });
@@ -445,6 +445,17 @@ test('the night of 24 December 2026: every map is real, none is missing between 
     assert.equal(o.length, dark ? 1 : 0, name);
     if (dark) assert.equal(o[0].start, n.start, name);
   }
+});
+
+test('dates and clocks follow the reader, in the language of the page', () => {
+  assert.equal(localeOf(en, 'en-US'), 'en-US');
+  assert.equal(localeOf(sv, 'sv-FI'), 'sv-FI');
+  for (const [page, reader] of [[en, 'sv-SE'], [en, 'de-DE'], [sv, 'en-US']] as const) assert.equal(localeOf(page, reader), page.locale);
+});
+
+test('the afternoon is told by the hour, whatever the clock looks like', () => {
+  const o = outlook(at(69.65, 18.96, 4)), a = { ...answer(o, T)!, outcome: 'camera' as const, hidden: false, now: false, at: Date.parse('2026-12-24T14:00:00Z') };
+  assert.match(en.answer(a, { ...ctx, time: () => '2:00 PM' }).detail, /around 2:00 PM in the afternoon/);
 });
 
 test('a step missing from the Kp list is bridged', () => {

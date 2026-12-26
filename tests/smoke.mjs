@@ -45,9 +45,9 @@ const check = (ok, what) => { console.log(ok ? 'ok  ' : 'FAIL', what); if (!ok) 
 
 const only = words.find((w) => w.startsWith('only='))?.slice(5);
 /** One visit with NOAA and MET Norway answered from fixtures. */
-async function visit(name, { path = '/', grid, kp, time, phone = false, width, act, expect, then, before, noaa = 'up', cloud = 'met-umea.json', zone }) {
+async function visit(name, { path = '/', grid, kp, time, phone = false, width, act, expect, then, before, noaa = 'up', cloud = 'met-umea.json', zone, locale = 'en-GB' }) {
   if (only && !name.startsWith(only)) return;
-  const context = await browser.newContext(phone ? { viewport: { width: width ?? 390, height: 844 }, deviceScaleFactor: 2, hasTouch: true, ...phoneKind } : { viewport: { width: 1440, height: 900 }, ...(zone && { timezoneId: zone }) });
+  const context = await browser.newContext({ locale, ...(phone ? { viewport: { width: width ?? 390, height: 844 }, deviceScaleFactor: 2, hasTouch: true, ...phoneKind } : { viewport: { width: 1440, height: 900 }, ...(zone && { timezoneId: zone }) }) });
   const page = Object.assign(await context.newPage(), { noaa, cloud, asked: 0 }), errors = [];
   page.on('pageerror', (e) => errors.push(e.message));
   page.on('console', (m) => { if (m.type() === 'error') errors.push(m.text()); });
@@ -235,6 +235,12 @@ await visit('waiting', { ...active, noaa: 'slow', path: '/?at=69.65,18.96', befo
   await p.waitForFunction(() => document.querySelector('#headline').textContent === 'Waiting for NOAA.', null, { timeout: 4000 }).catch(() => {});
   check((await p.textContent('#headline')) === 'Waiting for NOAA.', 'waiting: says so');
 }, expect: /^(?!Waiting)/ });
+// An American reader gets American dates and a clock of twelve hours, and a Swedish page keeps its own.
+await visit('clock-us', { ...active, locale: 'en-US', path: '/?at=63.83,20.26&name=Ume%C3%A5&replay=2026-12-24', expect: /^It reached |^It was brightest /, then: async (p) => {
+  const all = `${await p.textContent('#headline')} ${await p.getAttribute('#strip', 'aria-valuetext')}`;
+  check(/\d:\d\d\s[AP]M to \d+:\d\d\s[AP]M/.test(all) && /December 24, 2026/.test(all) && !/\b(1[3-9]|2\d):\d\d/.test(all), `clock-us: "${all}"`);
+} });
+await visit('clock-us-sv', { ...active, locale: 'en-US', path: '/?at=63.83,20.26&name=Ume%C3%A5&replay=2026-12-24&lang=sv', expect: /mellan \d\d:\d\d och \d\d:\d\d/ });
 // An ordinary night under the oval, and the small hours with a better night ahead.
 const kpThen = (from, now, next) => JSON.stringify(JSON.parse(steady(from, now)).map((x, i) => ({ ...x, kp: i < 11 ? now : next })));
 await visit('ordinary-tromso', { ...at('2027-01-07T18:00:00Z'), cloud: null, kp: steady('2027-01-07T15:00:00Z', 2), path: '/?at=69.65,18.96&name=Troms%C3%B8', expect: /^Look up .*chance of seeing it, if the sky stays clear/ });

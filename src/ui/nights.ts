@@ -8,6 +8,9 @@ export const quarter = (t: number) => Math.round(t / (15 * MIN)) * 15 * MIN;
 /** Less than half an hour is told as one time, not as a range. */
 export const brief = (from: number, to: number) => Math.min(to - from, quarter(to) - quarter(from)) < 30 * MIN;
 
+/** Dates and clocks are written as the reader's own locale writes them, where it is in the language of the page. */
+export const localeOf = (page: { code: string; locale: string }, reader: string) => (reader.split('-')[0] === page.code ? reader : page.locale);
+
 /** 'tonight', the end of a night after four in the 'morning', or by its 'day'. */
 export type Word = 'tonight' | 'morning' | 'day';
 /** Hour and date at the place, for any moment. */

@@ -106,7 +106,8 @@ export class Strip {
       // Hours, three apart, or six where there is no room.
       font(12);
       g.textAlign = 'center';
-      const each = b.w / ((b.night.end - b.night.start) / 3600000) > 13 ? 3 : 6;
+      const wide = b.w / ((b.night.end - b.night.start) / 3600000);
+      const each = wide > 13 && 3 * wide > g.measureText(m.hour(b.night.start).text).width + 14 ? 3 : 6;
       const first = Math.ceil(b.night.start / 3600000) * 3600000;
       let clear = -1e9;
       for (let t = first; t <= b.night.end; t += 3600000) {

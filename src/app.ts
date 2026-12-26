@@ -14,7 +14,7 @@ import { drawMarks } from './ui/overlay.ts';
 import { Strip } from './ui/strip.ts';
 import { find, isCalled, loadPlaces, nearest, type Place } from './ui/search.ts';
 import { infoHtml } from './ui/info.ts';
-import { evening, minute, quarter, word, type Clock } from './ui/nights.ts';
+import { evening, localeOf, minute, quarter, word, type Clock } from './ui/nights.ts';
 import { pick, type Said } from './ui/strings.ts';
 import type { Ask, Reply } from './worker.ts';
 
@@ -57,12 +57,23 @@ const clock = () => (state.replay ? state.replay.grids[0].validAt : Date.now());
 
 // ---------- words
 
+const locale = localeOf(s, Intl.DateTimeFormat().resolvedOptions().locale);
 const zone = () => state.place?.tz ?? Intl.DateTimeFormat().resolvedOptions().timeZone;
+const formats = new Map<string, Intl.DateTimeFormat>();
 const fmt = (o: Intl.DateTimeFormatOptions) => {
-  try { return new Intl.DateTimeFormat(s.locale, { timeZone: zone(), ...o }); } catch { return new Intl.DateTimeFormat(s.locale, { timeZone: 'UTC', ...o }); }
+  const all = { timeZone: zone(), ...o }, key = JSON.stringify(all);
+  let f = formats.get(key);
+  if (!f) {
+    try { f = new Intl.DateTimeFormat(locale, all); } catch { f = new Intl.DateTimeFormat(locale, { ...all, timeZone: 'UTC' }); }
+    formats.set(key, f);
+  }
+  return f;
 };
-const hhmm = (t: number) => fmt({ hour: '2-digit', minute: '2-digit', hourCycle: 'h23' }).format(t);
+const twelve = new Intl.DateTimeFormat(locale, { hour: 'numeric' }).resolvedOptions().hour12;
+const hhmm = (t: number) => fmt(twelve ? { hour: 'numeric', minute: '2-digit' } : { hour: '2-digit', minute: '2-digit', hourCycle: 'h23' }).format(t);
 const hm = (t: number) => hhmm(quarter(t));
+/** The hour at the place, 0 to 23, whatever clock the reader uses. */
+const hourAt = (t: number) => Number(fmt({ hour: '2-digit', hourCycle: 'h23' }).format(t).slice(0, 2));
 const longDate = (t: number) => fmt({ day: 'numeric', month: 'long', year: 'numeric' }).format(t);
 const cap = (x: string) => x[0].toUpperCase() + x.slice(1);
 /**
@@ -76,7 +87,7 @@ function pastDate(at: number, o: Intl.DateTimeFormatOptions = { day: 'numeric', 
   if (began.place !== p || began.at !== at) began = { place: p, at, t: pastNight(p.lat, p.lon, at).start };
   return fmt(o).format(began.t);
 }
-const place: Clock = (t) => ({ hour: Number(fmt({ hour: '2-digit', hourCycle: 'h23' }).format(t).slice(0, 2)), date: longDate(t) });
+const place: Clock = (t) => ({ hour: hourAt(t), date: longDate(t) });
 const nightWord = (i: number) => (state.nights[i] ? word(state.nights[i], clock(), place) : 'day');
 /** A night by the day of its evening. */
 function dayName(i: number): string {
@@ -137,7 +148,7 @@ function say() {
   if (state.waiting && !state.live && !state.replay) said = { ...s.waiting };
   else if (state.live && !known()) said = { ...down() };
   else if (on && a) {
-    said = s.answer(a, { time: hm, night: dayName, word: nightWord, past: !!state.replay, south: state.place!.lat < 0 });
+    said = s.answer(a, { time: hm, hour: (t) => hourAt(quarter(t)), night: dayName, word: nightWord, past: !!state.replay, south: state.place!.lat < 0 });
     if (a.outcome === 'light' && !state.replay) {
       const d = nextDark(state.place!.lat, state.place!.lon, state.t);
       if (d) said.detail = s.darkFrom(fmt({ day: 'numeric', month: 'long' }).format(d));
@@ -157,7 +168,7 @@ function say() {
   const flip = $('flip');
   flip.hidden = !on;
   canvas.setAttribute('aria-label', state.sky ? s.sky : s.globe);
-  flip.title = state.sky ? s.globe : s.sky;
+  flip.title = state.sky ? s.toGlobe : s.toSky;
   flip.setAttribute('aria-label', flip.title);
   flip.innerHTML = state.sky
     ? '<svg viewBox="0 0 20 20" aria-hidden="true"><circle cx="10" cy="10" r="7"/><path d="M3 10h14M10 3c4.6 4.4 4.6 9.600 0 14M10 3c-4.600 4.400-4.600 9.600 0 14"/></svg>'
@@ -236,7 +247,7 @@ function aim(a: Answer) {
 
 // ---------- choosing a place
 
-const regions = new Intl.DisplayNames([s.locale], { type: 'region' });
+const regions = new Intl.DisplayNames([locale], { type: 'region' });
 
 const input = $<HTMLInputElement>('place'), list = $('found');
 let options: Place[] = [], chosen = -1;
@@ -561,7 +572,7 @@ function paint() {
       tags: state.nights.map((n) => (state.replay ? (mapShare(inputs(), state.t) >= 1 ? s.fromMap : s.fromKp)
         : n.slots.some((x) => x.outcome !== 'unknown' && x.sun < -6) ? s.forecast : s.noForecast)),
       label: playhead(slot),
-      hour: (t) => { const [a, b] = hm(t).split(':'); return { hour: b === '00' ? Number(a) : -1, text: a }; },
+      hour: (t) => ({ hour: hourAt(t + 60000) === hourAt(t - 60000) ? -1 : hourAt(t), text: twelve ? fmt({ hour: 'numeric' }).format(t) : hhmm(t).slice(0, 2) }),
     });
   }
 }
@@ -763,7 +774,7 @@ function openInfo(at?: string) {
 $('about').addEventListener('click', () => openInfo());
 // A page of its own for one place holds a text about it, first in the panel.
 const home = document.documentElement.dataset;
-$('more').textContent = document.querySelector('#facts h2')?.textContent ?? '';
+$('more').textContent = s.more(document.querySelector('#facts h2')?.textContent ?? ' ');
 $('more').addEventListener('click', () => openInfo());
 $('drawn').textContent = s.drawnShort;
 $('drawn').addEventListener('click', () => openInfo('curtains'));
@@ -776,7 +787,7 @@ const menu = $('nights');
 $('past').title = s.replays;
 $('past').setAttribute('aria-label', s.replays);
 $('past').addEventListener('click', () => {
-  menu.replaceChildren(...replays.map((r) => item(s.replayName(pastDate(r.at), r.kp.toLocaleString(s.locale)), () => void replay(r.id))),
+  menu.replaceChildren(...replays.map((r) => item(s.replayName(pastDate(r.at), r.kp.toLocaleString(locale)), () => void replay(r.id))),
     ...(state.replay ? [item(s.backToLive, () => void replay(null))] : []));
   showMenu(!!menu.hidden);
   menu.querySelector('button')?.focus();
