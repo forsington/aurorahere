@@ -6,7 +6,7 @@ import { azEl, clamp, frameAt, norm, add, scale, type V3 } from './core/geo.ts';
 import { lights, moonFrom, starMatrix } from './core/ephemeris.ts';
 import { LIMITS, cloudAt, kpMeasuredTo, type CloudStep } from './core/feeds.ts';
 import { Grid, type Field } from './core/ovation.ts';
-import { HIDES, HOUR, MIN, byEye, covers, fieldAt, liveShare, nextDark, nothingToSee, pastNight, type Answer, type Night } from './core/outlook.ts';
+import { HIDES, HOUR, MIN, byEye, covers, fieldAt, liveShare, mapShare, nextDark, nothingToSee, pastNight, type Answer, type Night } from './core/outlook.ts';
 import { moonglow, showing, skyglow } from './core/sky.ts';
 import { groundAt, projectGround, view, type Pose, type View } from './view/camera.ts';
 import { Renderer } from './view/renderer.ts';
@@ -212,8 +212,10 @@ worker.onmessage = (e: MessageEvent<Reply>) => {
       jump = false;
       state.follow = (r.answer.now || r.answer.rest !== null) && !state.replay;
       // A past night opens at the moment of its real map, if that was in the dark.
-      const real = state.replay && r.nights[0]?.slots.some((x) => Math.abs(x.t - clock()) < 8 * MIN && x.sun < -8 && x.look.margin >= 1);
-      state.t = state.follow || real ? clock() : r.answer.at;
+      // Of several maps, at the one that was brightest from here.
+      const g = state.replay?.grids ?? [], seen = r.nights[0]?.slots.filter((x) => g.length && x.t > g[0].validAt - 8 * MIN && x.t < g[g.length - 1].validAt + 8 * MIN && x.sun < -8 && x.look.margin >= 1) ?? [];
+      const best = seen.length ? seen.reduce((a, x) => (x.look.margin > a.look.margin ? x : a)).t : r.answer.at;
+      state.t = state.follow || (seen.length && g.length === 1) ? clock() : best;
       aim(r.answer);
       if (!state.sky || state.u === 0) lift(true);
       changed();
@@ -556,7 +558,7 @@ function paint() {
       nights: state.nights, answer: state.answer, t: state.t, now: clock(),
       names: state.nights.map((_, i) => nightName(i)),
       short: state.nights.map((_, i) => shortName(i)),
-      tags: state.nights.map((n) => (state.replay ? (state.replay.grids.length > 1 || liveShare(state.t, state.replay.grids[0].validAt) >= 1 ? s.fromMap : s.fromKp)
+      tags: state.nights.map((n) => (state.replay ? (mapShare(inputs(), state.t) >= 1 ? s.fromMap : s.fromKp)
         : n.slots.some((x) => x.outcome !== 'unknown' && x.sun < -6) ? s.forecast : s.noForecast)),
       label: playhead(slot),
       hour: (t) => { const [a, b] = hm(t).split(':'); return { hour: b === '00' ? Number(a) : -1, text: a }; },

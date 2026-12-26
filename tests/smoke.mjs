@@ -373,6 +373,52 @@ for (const [zone, lang, date] of [['America/Anchorage', 'en', '20 January 2026']
   } });
 }
 
+// The other past night has a real map for every half hour, until 22:04 UTC. After that it is modelled, as the storm is.
+const seek = (p, iso) => p.evaluate((t) => { window.written?.clear(); app.setTime(t); }, Date.parse(iso)).then(() => p.waitForTimeout(1500));
+const cells = (p) => p.evaluate(() => { const g = app.state.replay.grids; return [g.length, g[0].validAt, g.at(-1).validAt]; });
+for (const [lang, date, map, model, back] of [['en', '24 December 2026', 'NOAA’s map', 'modelled from the measured Kp', 'Back to tonight'], ['sv', '24 december 2026', 'NOAA:s karta', 'beräknat från uppmätt Kp', 'Tillbaka till nu']]) {
+  await visit(`recorded-menu-${lang}`, { ...OFFERS[0][2], path: `/?at=67.86,20.23&name=Kiruna&lang=${lang}&probe`, before: (p) => p.evaluate(() => {
+    // What is written on the strip's canvas.
+    const write = CanvasRenderingContext2D.prototype.fillText;
+    window.written = new Set();
+    CanvasRenderingContext2D.prototype.fillText = function (text, ...at) { window.written.add(text); return write.call(this, text, ...at); };
+  }), then: async (p) => {
+    const tag = async () => { const all = await p.evaluate(() => [...window.written]); return [map, model].filter((x) => all.includes(x)).join(' and '); };
+    const address = await p.evaluate(() => location.href), offered = await p.textContent('#storm'), said = await p.textContent('#headline');
+    check(/januar[iy]/i.test(offered), `recorded-menu-${lang}: the offer is still the storm: "${offered}"`);
+    await p.click('#past');
+    const entries = await p.locator('#nights button').allTextContents();
+    check(entries.length === 2 && entries[0].includes(date.replace('24', '20').replace('December', 'January').replace('december', 'januari')) && entries[1].startsWith(`${date}, Kp 5`), `recorded-menu-${lang}: ${entries.join(' | ')}`);
+    await p.locator('#nights button').nth(1).click();
+    await p.waitForTimeout(3500);
+    const [n, first, last] = await cells(p), t = await p.evaluate(() => app.state.t);
+    check(n === 17 && t >= first && t <= last && (await stripSays(p)).startsWith(date), `recorded-menu-${lang}: opens on a real map: "${await stripSays(p)}"`);
+    check(/ overhead,| rakt över /.test(await p.textContent('#headline')), `recorded-menu-${lang}: "${await p.textContent('#headline')}"`);
+    const tags = [];
+    for (const at of ['2026-12-24T18:37:00Z', '2026-12-24T22:04:00Z', '2026-12-24T23:03:00Z', '2026-12-24T23:10:00Z', '2026-12-25T04:30:00Z']) { await seek(p, at); tags.push(await tag()); }
+    check(tags.join() === [map, map, map, model, model].join(), `recorded-menu-${lang}: ${tags.join(', ')}`);
+    check((await p.textContent('#storm')) === back && (await p.evaluate(() => location.href)) === address, `recorded-menu-${lang}: the way back is there and the address is as it was`);
+    await p.click('#storm');
+    await p.waitForTimeout(2500);
+    check((await p.textContent('#storm')) === offered && (await p.textContent('#headline')) === said, `recorded-menu-${lang}: back to tonight`);
+  } });
+}
+await visit('recorded-address', { ...OFFERS[0][2], path: '/?at=67.86,20.23&replay=2026-12-24&name=Kiruna&lang=en', then: async (p) => {
+  check((await stripSays(p)).startsWith('24 December 2026') && (await p.textContent('#storm')) === 'Back to tonight', `recorded-address: "${await stripSays(p)}"`);
+  await p.click('#storm');
+  await p.waitForTimeout(2500);
+  const left = await p.evaluate(() => location.search);
+  await p.reload();
+  await p.waitForTimeout(5000);
+  check(left === '?at=67.86,20.23&name=Kiruna&lang=en' && (await p.textContent('#storm')) !== 'Back to tonight', `recorded-address: ${left} after going back, and tonight after a reload`);
+} });
+for (const [name, at, lang, says] of [['new-york', '40.71,-74.01', 'en', /^It was day here at the time\.$/], ['ushuaia', '-54.8,-68.3', 'sv', /^Då var det dag här\.$/], ['cape-town', '-33.9,18.4', 'en', /^It did not show here\.$/], ['fairbanks', '64.84,-147.72', 'en', /^It reached overhead/]]) {
+  await visit(`recorded-from-${name}`, { ...OFFERS[0][2], path: `/?at=${at}&name=Here&lang=${lang}&replay=2026-12-24`, then: async (p) => {
+    const told = await p.textContent('#headline'), entry = await p.click('#past').then(() => p.locator('#nights button').nth(1).textContent());
+    check(says.test(told) && entry.startsWith(name === 'fairbanks' ? '23 ' : '24 '), `recorded-from-${name}: "${told}", "${await p.textContent('#detail')}", "${entry}"`);
+  } });
+}
+
 // Nothing is drawn while nothing in view moves.
 const idle = (name, options, still = true) => visit(name, { ...active, ...options, then: async (p) => {
   await p.waitForTimeout(1500);

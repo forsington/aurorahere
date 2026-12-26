@@ -1,9 +1,10 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { readFileSync } from 'node:fs';
+import { readFileSync, readdirSync } from 'node:fs';
+import { gunzipSync } from 'node:zlib';
 import { cloudAt, kpAt, parseKp, parseMetNorway, type CloudStep, type KpStep } from '../src/core/feeds.ts';
 import { lights } from '../src/core/ephemeris.ts';
-import { HOUR, answer, bestWindow, byEye, nextDark, nights, nothingToSee, pastNight, outcomeOf, outlook, slotAt, through, type Inputs, type Night } from '../src/core/outlook.ts';
+import { HOUR, answer, bestWindow, byEye, liveShare, mapShare, nextDark, nights, nothingToSee, pastNight, outcomeOf, outlook, slotAt, through, type Inputs, type Night } from '../src/core/outlook.ts';
 import { KpOval } from '../src/core/oval.ts';
 import { Grid, parseOvation } from '../src/core/ovation.ts';
 import { frameAt } from '../src/core/geo.ts';
@@ -401,16 +402,49 @@ test('a recorded storm answers for the moment it was recorded', () => {
   assert.equal(sv.answer(a, ctx).headline, 'Titta mot norr nu.');
 });
 
-test('a recorded night uses its own grids and only the hours they cover', () => {
+test('a recorded night uses its own maps, and the measured Kp outside them', () => {
   const g = parseOvation(json('noaa/ovation-storm.json')), quiet = parseOvation(json('noaa/ovation-quiet.json'));
   const frames = [0, 1, 2, 3, 4].map((h) => new Grid(h < 3 ? quiet.cells : g.cells, g.validAt + h * HOUR, g.madeFrom + h * HOUR));
-  const inp: Inputs = { lat: 59.33, lon: 18.07, now: g.validAt, live: null, frames, kp: steady(0), clouds: [] };
+  const inp: Inputs = { lat: 59.33, lon: 18.07, now: g.validAt, live: null, frames, kp: [-24, 24].map((h) => ({ t: g.validAt + h * HOUR, kp: 0, forecast: false })), clouds: [] };
   assert.equal(outlook({ ...inp, lat: -45.9, lon: -72 }).length, 0, 'daylight in Patagonia through all of it');
   const o = outlook(inp), a = answer(o, inp.now)!;
   assert.equal(o.length, 1);
-  assert.equal(o[0].start, frames[0].validAt);
-  assert.equal(o[0].end, frames[4].validAt);
-  assert.ok(a.from >= frames[2].validAt && a.to === frames[4].validAt, 'the bright part is the end of it');
+  assert.ok(o[0].start < frames[0].validAt && o[0].end > frames[4].validAt + 4 * HOUR, 'the whole night, not only the maps');
+  assert.ok(a.from >= frames[2].validAt && a.to < frames[4].validAt + 2 * HOUR, 'the bright part is the end of the maps');
+  for (const x of o[0].slots) {
+    const off = Math.max(frames[0].validAt - x.t, x.t - frames[4].validAt, 0);
+    assert.equal(mapShare(inp, x.t), liveShare(x.t, x.t + off), 'as for a night with one map');
+    if (off === 0) assert.equal(x.live, 1);
+    if (off >= 2 * HOUR) { assert.equal(x.live, 0); assert.equal(x.outcome, x.sun > -6 ? 'light' : 'none'); }
+  }
+});
+
+test('the night of 24 December 2026: every map is real, none is missing between them, and its files are the source', () => {
+  const url = (p: string) => new URL(`../${p}`, import.meta.url);
+  const night = JSON.parse(readFileSync(url('public/data/replay/2026-12-24.json'), 'utf8')) as { frames: [number, number][]; kp: [number, number][] };
+  const kept = readdirSync(url('fixtures/nights/2026-12-24')).filter((x) => x.startsWith('ovation-')).sort();
+  assert.deepEqual(night.frames, kept.map((x) => { const g = parseOvation(JSON.parse(gunzipSync(readFileSync(url(`fixtures/nights/2026-12-24/${x}`))).toString())); return [g.validAt, g.madeFrom]; }));
+  for (let i = 1; i < night.frames.length; i++) assert.ok(night.frames[i][0] - night.frames[i - 1][0] <= 40 * 60000);
+  assert.equal(new Date(night.frames[0][0]).toISOString(), '2026-12-24T14:03:00.000Z');
+  assert.equal(new Date(night.frames.at(-1)![0]).toISOString(), '2026-12-24T22:04:00.000Z');
+  const index = JSON.parse(readFileSync(url('public/data/replay/index.json'), 'utf8')) as { id: string; kp: number }[];
+  assert.deepEqual(index.map((x) => x.id), ['2026-01-20', '2026-12-24'], 'the storm first');
+  assert.ok(index[0].kp > index[1].kp, 'and the offer stays with it');
+
+  const frames = kept.map((x) => parseOvation(JSON.parse(gunzipSync(readFileSync(url(`fixtures/nights/2026-12-24/${x}`))).toString())));
+  const kp = night.kp.map(([t, k]) => ({ t, kp: k, forecast: false })), now = frames[0].validAt;
+  // The date on which it began at the place, and whether the maps reach into that night at all.
+  const places: [string, number, number, string, number, boolean][] = [
+    ['Kiruna', 67.86, 20.23, 'Europe/Stockholm', 24, true], ['Stockholm', 59.33, 18.07, 'Europe/Stockholm', 24, true], ['Reykjavík', 64.15, -21.94, 'Atlantic/Reykjavik', 24, true],
+    ['Fairbanks', 64.84, -147.72, 'America/Anchorage', 23, true], ['Yellowknife', 62.45, -114.4, 'America/Yellowknife', 23, true], ['Yakutsk', 62.03, 129.73, 'Asia/Yakutsk', 24, true], ['Invercargill', -46.41, 168.35, 'Pacific/Auckland', 24, true],
+    ['Winnipeg', 49.9, -97.1, 'America/Winnipeg', 24, false], ['New York', 40.7, -74, 'America/New_York', 24, false], ['Ushuaia', -54.8, -68.3, 'America/Argentina/Ushuaia', 24, false],
+  ];
+  for (const [name, lat, lon, timeZone, date, dark] of places) {
+    const n = pastNight(lat, lon, now), o = outlook({ lat, lon, now, live: null, frames, kp, clouds: [] });
+    assert.equal(Number(new Intl.DateTimeFormat('en-GB', { timeZone, day: 'numeric' }).format(n.start)), date, name);
+    assert.equal(o.length, dark ? 1 : 0, name);
+    if (dark) assert.equal(o[0].start, n.start, name);
+  }
 });
 
 test('a step missing from the Kp list is bridged', () => {

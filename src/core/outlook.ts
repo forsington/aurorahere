@@ -21,7 +21,7 @@ export interface Inputs {
   live: (Field & { validAt: number }) | null;
   kp: KpStep[];
   clouds: CloudStep[];
-  /** In a replay: the recorded grids, in order of time. They replace live and Kp. */
+  /** In a replay: the recorded grids, in order of time. Between them they stand alone, and outside them the nearest is told like a live one. */
   frames?: Grid[];
   /** One past night, told with the Kp that was measured. */
   past?: boolean;
@@ -40,17 +40,26 @@ function recorded(frames: Grid[], t: number): Field {
 
 /** No map and no forecast for that time: draw nothing. */
 const NOTHING: Field = { at: () => 0 };
-/** Is there a map or a forecast for this moment? */
-export const covers = (inp: Pick<Inputs, 'live' | 'kp' | 'frames'>, t: number) =>
-  !!inp.frames?.length || (!!inp.live && liveShare(t, inp.live.validAt) > 0) || !kpAt(inp.kp, t).beyond;
+type Maps = Pick<Inputs, 'live' | 'kp' | 'frames'>;
+/** The map to go by at a moment, and the time it is for. */
+function mapAt(inp: Maps, t: number): { map: Field; validAt: number } | null {
+  const g = inp.frames;
+  if (!g?.length) return inp.live && { map: inp.live, validAt: inp.live.validAt };
+  const validAt = clamp(t, g[0].validAt, g[g.length - 1].validAt);
+  return { map: recorded(g, validAt), validAt };
+}
+/** How much of a moment is told by the map: all of it, or partly or wholly by Kp. */
+export const mapShare = (inp: Maps, t: number) => { const m = mapAt(inp, t); return m ? liveShare(t, m.validAt) : 0; };
 
-export function fieldAt(inp: Pick<Inputs, 'live' | 'kp' | 'frames'>, t: number): Field {
-  if (inp.frames?.length) return recorded(inp.frames, t);
-  const share = inp.live ? liveShare(t, inp.live.validAt) : 0, { kp, beyond } = kpAt(inp.kp, t);
-  if (inp.live && (share >= 1 || (beyond && share > 0))) return inp.live;
+/** Is there a map or a forecast for this moment? */
+export const covers = (inp: Maps, t: number) => mapShare(inp, t) > 0 || !kpAt(inp.kp, t).beyond;
+
+export function fieldAt(inp: Maps, t: number): Field {
+  const map = mapAt(inp, t)?.map, share = mapShare(inp, t), { kp, beyond } = kpAt(inp.kp, t);
+  if (map && (share >= 1 || (beyond && share > 0))) return map;
   if (beyond) return NOTHING;
   const oval = new KpOval(kp, lights(t).sun);
-  return inp.live && share > 0 ? new Blend(oval, inp.live, share) : oval;
+  return map && share > 0 ? new Blend(oval, map, share) : oval;
 }
 
 /**
@@ -103,7 +112,7 @@ export function slotAt(inp: Inputs, f: Frame, t: number): Slot {
   const l = lights(t), sun = azEl(f, l.sun).el, moon = azEl(f, moonFrom(l, f.up)).el;
   const sky = skyglow(sun, moon, l.phase);
   const kp = kpAt(inp.kp, t).kp, known = covers(inp, t);
-  let live = inp.frames?.length ? 1 : inp.live ? liveShare(t, inp.live.validAt) : 0;
+  let live = mapShare(inp, t);
   if (live > 0 && kpAt(inp.kp, t).beyond) live = 1; // only the map speaks for this time
   const column = new Float32Array(ELEVATIONS.length);
   const look = survey(fieldAt(inp, t), f, sky, column);
@@ -167,10 +176,8 @@ export function outlook(inp: Inputs): Night[] {
   let spans = nights(inp.lat, inp.lon, inp.now, inp.count);
   if (inp.frames?.length) {
     const first = inp.frames[0].validAt, last = inp.frames[inp.frames.length - 1].validAt;
-    spans = spans
-      .map((s) => ({ start: Math.max(s.start, first), end: Math.min(s.end, last) }))
-      .filter((s) => s.end - s.start >= 2 * STEP || first === last)
-      .slice(0, first === last ? 1 : 3);
+    // The whole night, if the maps reach into it. Where it was day all through them there is nothing to tell.
+    spans = spans.slice(0, 1).filter((s) => Math.min(s.end, last) - Math.max(s.start, first) >= 2 * STEP);
     if (first === last) spans = [{ start: first, end: first }];
   } else if (inp.past) spans = spans.slice(0, 1);
   else if (spans[0].start < inp.now - HOUR) spans[0].start = inp.now - HOUR; // the past needs little room
