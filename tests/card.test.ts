@@ -36,7 +36,7 @@ test('every page carries a whole card, and its addresses fit the site', async ()
     assert.ok(h.title && h.tag('og:title') === h.title, where);
     assert.ok(h.tag('description') && h.tag('og:description') === h.tag('description'), where);
     assert.deepEqual([h.tag('og:image:width'), h.tag('og:image:height'), h.tag('twitter:card')], ['1200', '630', 'summary_large_image'], where);
-    assert.match(h.tag('og:image:alt'), lang === 'sv' ? /^Grönt norrsken .*\.$/ : /^Green aurora .*\.$/, where);
+    assert.match(h.tag('og:image:alt'), lang === 'sv' ? /^Grönt norrsken .*Kiruna.*\.$/ : /^Green aurora .*Kiruna.*\.$/, where);
     if (dir === full) {
       assert.equal(h.tag('og:image'), `${site}/og.jpg`, where);
       assert.equal(h.tag('og:url'), `${site}/${path}`, where);

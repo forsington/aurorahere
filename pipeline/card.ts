@@ -1,10 +1,10 @@
 // What a page tells search engines about its address, and other services about
 // the card they draw when somebody posts a link to it.
 
-/** The picture is public/og.jpg: Stockholm at 17:52 on 20 January 2026, taken from the page itself. */
+/** The picture is public/og.jpg: Kiruna at 19:30 on 24 December 2026, taken from the page itself with its words and buttons put aside. */
 const PICTURE = {
-  en: 'Green aurora low in the north over Stockholm in the storm of 20 January 2026, drawn by Aurora Here from NOAA’s map.',
-  sv: 'Grönt norrsken lågt i norr över Stockholm i stormen den 20 januari 2026, ritat av Aurora Here efter NOAA:s karta.',
+  en: 'Green aurora filling the sky over Kiruna on the evening of 24 December 2026, drawn by Aurora Here from NOAA’s maps.',
+  sv: 'Grönt norrsken över hela himlen i Kiruna på kvällen den 24 december 2026, ritat av Aurora Here efter NOAA:s kartor.',
 };
 
 /** The site's address without a slash at its end, however it was written. */
