@@ -68,8 +68,8 @@ function words(p: P, x: Row, sv: boolean) {
   const fmi = p.cc === 'FI' ? FMI.find(([name]) => name === p.name) : undefined, few = fmi && fmi[3] < 5;
   const gap = fmi && nights
     ? sv
-      ? `Det är modellens räkning. Meteorologiska institutet i Finland anger att ${sken} syns här ${few ? 'ungefär en mörk, klar natt i månaden, alltså 3 av hundra' : `under ungefär ${fmi[3]} av hundra mörka, klara nätter`}${nights.all > fmi[3] * 1.3 ? ', alltså färre' : ''}.`
-      : `That is the model's count. The Finnish Meteorological Institute says aurora is seen here on ${few ? 'about one dark, clear night a month, or 3 in a hundred' : `about ${fmi[3]} in a hundred dark, clear nights`}${nights.all > fmi[3] * 1.3 ? ', which is fewer' : ''}.`
+      ? `Det är modellens räkning. Meteorologiska institutet i Finland anger att ${sken} syns här ${few ? 'ungefär en mörk, klar natt i månaden, alltså 3 av hundra' : `under ungefär ${fmi[3]} av hundra mörka, klara nätter`}.`
+      : `That is the model's count. The Finnish Meteorological Institute says aurora is seen here on ${few ? 'about one dark, clear night a month, or 3 in a hundred' : `about ${fmi[3]} in a hundred dark, clear nights`}.`
     : nearOval(p.lat, p.lon)
       ? sv
         ? `En timme med så högt Kp ger inte alltid ${sken}. I finska Lappland syns det enligt Meteorologiska institutet i Finland under ungefär hälften till tre fjärdedelar av de mörka, klara nätterna, och där räknar modellen till ungefär nio av tio.`
@@ -77,7 +77,7 @@ function words(p: P, x: Row, sv: boolean) {
       : sv ? `Moln och månljus är inte medräknade, så ${sken} syns under färre nätter än så.` : 'Cloud and moonlight are not counted, so aurora shows on fewer nights than that.';
   if (sv) {
     const at = `${island(p.name) ? 'på' : 'i'} ${n}`;
-    if (inside) out.push(`${n} ligger innanför ${sken}sovalen. Där säger Kp lite om vad som syns, så här står ingen gräns. ${Sken} kan synas vilken mörk, klar natt som helst, även när det är lugnt närmare ekvatorn, ofta i ${south ? 'norr' : 'söder'}.`);
+    if (inside) out.push(`${n} ligger innanför ${sken}sovalen. Där säger Kp lite om vad som syns, så ingen gräns anges. ${Sken} kan synas vilken mörk, klar natt som helst, även när det är lugnt närmare ekvatorn, ofta i ${south ? 'norr' : 'söder'}.`);
     else if (!first) out.push(`Så långt från polen räcker inte ens Kp 9 för att ${sken}et ska synas för ögat från ${n}, enligt den här modellen. En kamera kan fånga ett svagt sken lågt i ${south ? 'söder' : 'norr'}.`);
     else {
       out.push(first.kp <= 1 ? `Från ${n} kan ${sken}et vara starkt nog för ögat redan från Kp ${num(first.kp)}, enligt den här modellen.` : `Från ${n} blir ${sken}et starkt nog för ögat vid ungefär Kp ${num(first.kp)}, enligt den här modellen.`);
@@ -87,10 +87,10 @@ function words(p: P, x: Row, sv: boolean) {
       if (five && first.kp < 5 && !fills(five)) out.push(`I en mindre geomagnetisk storm, Kp 5, är det starkast omkring ${fives(five.el)} grader upp i ${way(five.az)}${five.top > five.el + 10 ? ` och når upp till ${fives(five.top)} grader` : ''}.`);
     }
     out.push(`${allDay ? `Vid midvinter är det mörkt nog dygnet runt, och vid vårdagjämningen ungefär ${num(equinox)} timmar per natt.` : `Mörkt nog är det ungefär ${num(winter)} timmar per natt vid midvinter och ${num(equinox)} vid vårdagjämningen.`} ${season ? `Mellan ungefär ${season[0]} och ${season[1]} är himlen för ljus.` : 'Även mitt i sommaren blir det mörkt nog en stund.'}`);
-    out.push(`${n} ligger på magnetisk latitud ${num(Number(mag))} grader. För ${sken} spelar den större roll än den vanliga latituden.`);
+    out.push(`${n} ligger på magnetisk latitud ${num(Number(mag))} grader.`);
     return { title: `${Sken} ${island(p.name) ? 'på' : 'i'} ${p.name} i natt: vart du ska titta och hur högt`, desc: desc(out), head: `${Sken} ${at}`, short: called, out };
   }
-  if (inside) out.push(`${n} lies inside the auroral oval. Kp says little about what shows there, so this page gives no limit. The ${which} can show on any dark, clear night, also when it is quiet nearer the equator, often in the ${south ? 'north' : 'south'}.`);
+  if (inside) out.push(`${n} lies inside the auroral oval. Kp says little about what shows there, so no limit is given. The ${which} can show on any dark, clear night, also when it is quiet nearer the equator, often in the ${south ? 'north' : 'south'}.`);
   else if (!first) out.push(`This far from the pole not even Kp 9 makes the ${which} bright enough for the eye from ${n}, by this model. A camera may catch a faint glow low in the ${south ? 'south' : 'north'}.`);
   else {
     out.push(first.kp <= 1 ? `From ${n} the ${which} can be bright enough for the eye from as low as Kp ${num(first.kp)}, by this model.` : `From ${n} the ${which} become bright enough for the eye at about Kp ${num(first.kp)}, by this model.`);
@@ -100,7 +100,7 @@ function words(p: P, x: Row, sv: boolean) {
     if (five && first.kp < 5 && !fills(five)) out.push(`In a minor geomagnetic storm, Kp 5, they are brightest about ${fives(five.el)} degrees up in the ${way(five.az)}${five.top > five.el + 10 ? `, reaching ${fives(five.top)} degrees` : ''}.`);
   }
   out.push(`${allDay ? `At midwinter it is dark enough all day and night, and at the ${south ? 'autumn' : 'spring'} equinox for about ${num(equinox)} hours a night.` : `It is dark enough for about ${num(winter)} hours a night at midwinter and ${num(equinox)} at the ${south ? 'autumn' : 'spring'} equinox.`} ${season ? `From about ${season[0]} to ${season[1]} the sky stays too light.` : 'Even at midsummer it gets dark enough for a while.'}`);
-  out.push(`${n} lies at ${mag} degrees of magnetic latitude, which matters more than the ordinary kind.`);
+  out.push(`${n} lies at ${mag} degrees of magnetic latitude.`);
   return { title: `Aurora in ${full} tonight: where to look and how high`, desc: desc(out), head: `The aurora from ${esc(full)}`, short: called, out };
 
   function share(v: number, whole: boolean): string {
@@ -199,8 +199,8 @@ for (const [s, p] of chosen) {
 }
 // A plain list of the places, so that every page is linked from somewhere.
 const LISTS = {
-  en: { path: '/places/', up: '../', title: 'Aurora tonight, by place', desc: 'Pages for places where aurora can be seen: which Kp each one needs, where to look, and tonight’s outlook.', home: '', other: 'På svenska', places: 'Places', changed: 'Changed here: a selection, with some names of our own.' },
-  sv: { path: '/sv/platser/', up: '../../', title: 'Norrsken i natt, ort för ort', desc: 'Sidor för orter där norrsken kan synas: vilket Kp som krävs, vart du ska titta och hur det ser ut i natt.', home: '?lang=sv', other: 'In English', places: 'Orter', changed: 'Ändrat här: ett urval, med några egna namn.' },
+  en: { path: '/places/', up: '../', title: 'Aurora tonight, by place', desc: 'See which Kp your place needs and where to look for the aurora.', home: '', other: 'På svenska', places: 'Places', changed: 'Changed here: a selection, with some names that are not from GeoNames.' },
+  sv: { path: '/sv/platser/', up: '../../', title: 'Norrsken i natt, ort för ort', desc: 'Se vilket Kp som krävs på din ort och vart du ska titta.', home: '?lang=sv', other: 'In English', places: 'Orter', changed: 'Ändrat här: ett urval, med några namn som inte kommer från GeoNames.' },
 };
 for (const lang of ['en', 'sv'] as const) {
   const l = LISTS[lang], twin = LISTS[lang === 'en' ? 'sv' : 'en'];

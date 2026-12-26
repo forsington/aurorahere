@@ -4,8 +4,8 @@
 /** The picture is public/og.jpg: Kiruna at 19:30 on 24 December 2026, taken from the page itself.
  * Its words and buttons are put aside, and the line beside the date says that the picture is drawn. */
 const PICTURE = {
-  en: 'Green aurora filling the sky over Kiruna on the evening of 24 December 2026, drawn by Aurora Here from NOAA’s maps.',
-  sv: 'Grönt norrsken över hela himlen i Kiruna på kvällen den 24 december 2026, ritat av Aurora Here efter NOAA:s kartor.',
+  en: 'Green aurora filling the sky over Kiruna on the evening of 24 December 2026, drawn from NOAA’s maps.',
+  sv: 'Grönt norrsken över hela himlen i Kiruna på kvällen den 24 december 2026, ritat efter NOAA:s kartor.',
 };
 
 /** The site's address without a slash at its end, or nothing. Anything else than a whole address stops the build: online, nobody would notice. */
