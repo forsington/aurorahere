@@ -3,7 +3,7 @@
 // are the addresses the data is fetched from, and must stay filled in.
 export const config = {
   /** Address the site is served from, for canonical links and the sitemap. */
-  siteUrl: '',
+  siteUrl: 'https://aurora.f0.rs',
   /** Draw the folds and rays that aurora gathers in. With false, the plain average of the model. */
   structure: true,
   /** A "buy me a coffee" or sponsor page. */
