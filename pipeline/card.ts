@@ -8,8 +8,12 @@ const PICTURE = {
   sv: 'Grönt norrsken över hela himlen i Kiruna på kvällen den 24 december 2026, ritat av Aurora Here efter NOAA:s kartor.',
 };
 
-/** The site's address without a slash at its end, however it was written. */
-export const siteOf = (url: string) => url.trim().replace(/\/+$/, '');
+/** The site's address without a slash at its end, or nothing. Anything else than a whole address stops the build: online, nobody would notice. */
+export function siteOf(url: string, where = 'siteUrl in src/config.ts'): string {
+  if (!url || (/^https?:\/\/[^\s?#"<>/][^\s?#"<>]*$/i.test(url) && URL.canParse(url))) return url.replace(/\/+$/, '');
+  console.error(`Correct ${where}: it is "${url}", and must be empty or a whole address such as https://example.org/aurora, starting with http:// or https:// and without spaces, ? or #.`);
+  process.exit(1);
+}
 
 /** `path` starts and ends with a slash, `up` leads from the page to the root of the site, and the texts are ready for HTML. */
 export function card(o: { site: string; path: string; up: string; lang: 'en' | 'sv'; title: string; desc: string; alternates?: string }): string {

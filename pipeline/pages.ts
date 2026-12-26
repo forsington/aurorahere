@@ -16,6 +16,7 @@ import { FMI, thirds } from './record.ts';
 import { lightsOf } from '../src/ui/strings.ts';
 
 const [folder, address] = process.argv.slice(2);
+const site = address === undefined ? siteOf(config.siteUrl) : siteOf(address, 'the address given to pipeline/pages.ts');
 const root = new URL('../', import.meta.url), dist = folder ? pathToFileURL(folder.replace(/\/*$/, '/')) : new URL('dist/', root);
 const chosen = choose();
 interface Row { first: Seen | null; above: number | null; five: Seen | null; inside: boolean; nights: { all: number; high: [number, number]; low: [number, number] } | null }
@@ -145,7 +146,6 @@ function checkCount(p: P, x: Row, text: string) {
   if (x.nights.all > 1.5 * days(kp - 0.5) + 0.5) throw new Error(`${p.name}: ${x.nights.all} nights in a hundred, but Kp ${kp} came on ${days(kp).toFixed(1)} days in a hundred`);
 }
 const shell = readFileSync(new URL('index.html', dist), 'utf8');
-const site = siteOf(address ?? config.siteUrl);
 const urls: string[] = ['/'];
 const index: Record<'en' | 'sv', Map<string, string[]>> = { en: new Map(), sv: new Map() };
 

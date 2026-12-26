@@ -61,7 +61,21 @@ test('a last slash on the address makes no difference', () => {
     assert.equal(write(`${url}/`), write(url));
     assert.ok(write(url).includes(`content="${url}/og.jpg"`) && write(url).includes(`href="${url}/places/umea/"`));
   }
-  assert.equal(write('/'), write(''));
+});
+
+test('an address that is not whole stops the build, and the value is shown', async () => {
+  const run = promisify(execFile), to = fileURLToPath(new URL('wrong/', scratch));
+  const stopped = (code: string) => run(process.execPath, ['--input-type=module', '-e', code], { cwd: fileURLToPath(root) });
+  for (const url of ['not an address', 'example.org', 'https://', 'https:///aurora', 'ftp://example.org', 'https://example.org/a b', 'https://example.org/?a', 'https://example.org/#a', '/', ' ']) {
+    await assert.rejects(stopped(`import { siteOf } from './pipeline/card.ts'; siteOf(${JSON.stringify(url)});`), (e: { code: number; stderr: string }) => {
+      assert.equal(e.code, 1, url);
+      assert.ok(e.stderr.startsWith(`Correct siteUrl in src/config.ts: it is "${url}", and must be`) && e.stderr.trim().split('\n').length === 1, e.stderr);
+      return true;
+    }, url);
+  }
+  await assert.rejects(run(process.execPath, [fileURLToPath(new URL('pipeline/pages.ts', root)), to, 'not an address']), { code: 1 });
+  assert.ok(!existsSync(to), 'nothing is written');
+  for (const url of ['', 'http://localhost:5313', 'https://example.org/', 'https://example.github.io/aurorahere']) assert.equal(siteOf(url), url.replace(/\/$/, ''));
 });
 
 test('the picture has the size the card says', () => {
