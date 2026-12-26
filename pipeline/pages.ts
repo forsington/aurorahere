@@ -1,7 +1,9 @@
 // After `vite build`: one page for each of a few hundred places, so that a search
 // for "aurora in Tromsø tonight" can find one. The text on them is worked out by
 // the same code as the site, and from pipeline/nights.json. Nothing here is committed.
+// The tests give a folder and a site address of their own: node pipeline/pages.ts <folder> <address>
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { pathToFileURL } from 'node:url';
 import { config } from '../src/config.ts';
 import { azEl, frameAt, magneticLat } from '../src/core/geo.ts';
 import { lights } from '../src/core/ephemeris.ts';
@@ -9,10 +11,12 @@ import { KpOval, nearOval } from '../src/core/oval.ts';
 import { fills } from '../src/core/outlook.ts';
 import { SUBSTANTIAL, glow } from '../src/core/sky.ts';
 import { DAY, HOUR, NIGHT, choose, type P, type Seen } from './choose.ts';
+import { card, siteOf } from './card.ts';
 import { FMI, thirds } from './record.ts';
 import { lightsOf } from '../src/ui/strings.ts';
 
-const root = new URL('../', import.meta.url), dist = new URL('dist/', root);
+const [folder, address] = process.argv.slice(2);
+const root = new URL('../', import.meta.url), dist = folder ? pathToFileURL(folder.replace(/\/*$/, '/')) : new URL('dist/', root);
 const chosen = choose();
 interface Row { first: Seen | null; above: number | null; five: Seen | null; inside: boolean; nights: { all: number; high: [number, number]; low: [number, number] } | null }
 const record = JSON.parse(readFileSync(new URL('nights.json', import.meta.url), 'utf8')) as { from: number; to: number; places: Record<string, Row> };
@@ -141,7 +145,7 @@ function checkCount(p: P, x: Row, text: string) {
   if (x.nights.all > 1.5 * days(kp - 0.5) + 0.5) throw new Error(`${p.name}: ${x.nights.all} nights in a hundred, but Kp ${kp} came on ${days(kp).toFixed(1)} days in a hundred`);
 }
 const shell = readFileSync(new URL('index.html', dist), 'utf8');
-const site = config.siteUrl.replace(/\/$/, '');
+const site = siteOf(address ?? config.siteUrl);
 const urls: string[] = ['/'];
 const index: Record<'en' | 'sv', Map<string, string[]>> = { en: new Map(), sv: new Map() };
 
@@ -151,12 +155,11 @@ const alternates = (path: string, lang: 'en' | 'sv', other: string) => (site
 
 function page(path: string, up: string, lang: 'en' | 'sv', title: string, desc: string, facts: string, data: string, head: string, other: string | null, south: boolean) {
   const alt = other ? alternates(path, lang, other) : '';
-  const canon = site ? `<link rel="canonical" href="${site}${path}">${alt}<meta property="og:url" content="${site}${path}"><meta property="og:image" content="${site}/og.jpg">` : '';
   const html = shell
     .replace('<html lang="en">', `<html lang="${lang}" data-root="${up}" data-lang="${lang}"${data}>`)
     .replace(/<title>.*?<\/title>/, `<title>${esc(title)}</title>`)
     .replace(/(<meta name="description" content=")[^"]*/, `$1${esc(desc)}`)
-    .replace('<!--head-->', `${canon}<meta property="og:title" content="${esc(title)}"><meta property="og:description" content="${esc(desc)}">`)
+    .replace('<!--head-->', card({ site, path, up, lang, title: esc(title), desc: esc(desc), alternates: alt }))
     .replace('<!--facts-->', facts)
     .replace(/(<h1 [^>]*>)[^<]*/, `$1${head}`)
     .replace(/(src|href)="\.\//g, `$1="${up}`);
@@ -202,7 +205,7 @@ const LISTS = {
 for (const lang of ['en', 'sv'] as const) {
   const l = LISTS[lang], twin = LISTS[lang === 'en' ? 'sv' : 'en'];
   const body = [...index[lang]].sort((a, b) => a[0].localeCompare(b[0], lang)).map(([c, v]) => `<h2>${c}</h2><p>${v.join(', ')}</p>`).join('');
-  writeFileSync(new URL('.' + l.path + 'index.html', dist), `<!doctype html><html lang="${lang}"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><link rel="icon" href="${l.up}icon.svg"><title>${l.title}</title><meta name="description" content="${l.desc}">${site ? `<link rel="canonical" href="${site}${l.path}">${alternates(l.path, lang, twin.path)}` : ''}<style>body{margin:0 auto;padding:32px 20px 60px;max-width:46rem;background:#07090d;color:#d6dfe8;font:17px/1.7 system-ui,sans-serif}h1{color:#eef2f6;font-size:30px;line-height:1.2}h2{font-size:17px;color:#eef2f6;margin:28px 0 0}p{margin:4px 0}a{color:inherit;text-decoration-color:#56616c;text-underline-offset:3px}nav{display:flex;gap:20px}</style><nav><a href="${l.up}${l.home}">Aurora Here</a><a href="${l.up}${twin.path.slice(1)}" hreflang="${lang === 'en' ? 'sv' : 'en'}">${l.other}</a></nav><h1>${l.title}</h1>${body}<p style="margin-top:40px">${l.places}: <a href="https://www.geonames.org/">GeoNames</a>, <a href="https://creativecommons.org/licenses/by/4.0/">CC BY 4.0</a>. ${l.changed}</p>`);
+  writeFileSync(new URL('.' + l.path + 'index.html', dist), `<!doctype html><html lang="${lang}"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><link rel="icon" href="${l.up}icon.svg"><title>${l.title}</title><meta name="description" content="${l.desc}">${card({ site, path: l.path, up: l.up, lang, title: l.title, desc: l.desc, alternates: alternates(l.path, lang, twin.path) })}<style>body{margin:0 auto;padding:32px 20px 60px;max-width:46rem;background:#07090d;color:#d6dfe8;font:17px/1.7 system-ui,sans-serif}h1{color:#eef2f6;font-size:30px;line-height:1.2}h2{font-size:17px;color:#eef2f6;margin:28px 0 0}p{margin:4px 0}a{color:inherit;text-decoration-color:#56616c;text-underline-offset:3px}nav{display:flex;gap:20px}</style><nav><a href="${l.up}${l.home}">Aurora Here</a><a href="${l.up}${twin.path.slice(1)}" hreflang="${lang === 'en' ? 'sv' : 'en'}">${l.other}</a></nav><h1>${l.title}</h1>${body}<p style="margin-top:40px">${l.places}: <a href="https://www.geonames.org/">GeoNames</a>, <a href="https://creativecommons.org/licenses/by/4.0/">CC BY 4.0</a>. ${l.changed}</p>`);
   urls.push(l.path);
 }
 if (site) {
@@ -210,5 +213,7 @@ if (site) {
   writeFileSync(new URL('robots.txt', dist), `User-agent: *\nAllow: /\nSitemap: ${site}/sitemap.xml\n`);
 }
 // The front page keeps its place for facts empty.
-writeFileSync(new URL('index.html', dist), shell.replace('<!--facts-->', '').replace('<!--head-->', site ? `<link rel="canonical" href="${site}/"><meta property="og:image" content="${site}/og.jpg">` : ''));
+const front = (re: RegExp) => re.exec(shell)![1];
+writeFileSync(new URL('index.html', dist), shell.replace('<!--facts-->', '')
+  .replace('<!--head-->', card({ site, path: '/', up: '', lang: 'en', title: front(/<title>(.*?)<\/title>/), desc: front(/<meta name="description" content="([^"]*)/) })));
 console.log(`${urls.length} pages for ${chosen.size - same} places, ${same} left out as the same as another${site ? ', with a sitemap' : ' (no sitemap: siteUrl is empty)'}`);

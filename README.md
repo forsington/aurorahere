@@ -63,7 +63,7 @@ On a night with nothing to see, a line under the answer leads to the storm of 20
 
 ## Putting it online
 
-Set `siteUrl` in `src/config.ts` first, folder included, such as `https://example.github.io/aurorahere`. It gives search engines the right address for each page and adds a sitemap. Until it is set, links shared in chats and on social media have no picture. Search engines only look for `robots.txt` at the root of a domain, so in a folder the sitemap has to be handed to them by hand.
+Set `siteUrl` in `src/config.ts` first, folder included, such as `https://example.github.io/aurorahere`. It gives search engines the right address for each page and adds a sitemap. Until it is set, a shared link has its title and text everywhere, but no picture on services that need the picture's full address. Search engines only look for `robots.txt` at the root of a domain, so in a folder the sitemap has to be handed to them by hand.
 
 Any static host works: build, and serve `dist/`. All links are relative, so it can sit at the root of a domain or in a folder.
 
