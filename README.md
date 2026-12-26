@@ -164,7 +164,7 @@ The cloud forecast comes from MET Norway, straight from each visitor's browser. 
 - Magnetic latitude comes from a centred dipole with a correction from the fit. It can be a degree or two off.
 - NOAA's grid stops at 100, so the very strongest storms look flatter than they are.
 - The storm of 20 January has one real map. The rest of that night is modelled from the Kp that was measured. The night of 24 December has real maps for eight hours, and the rest of it is modelled in the same way. In Alaska and Greenland the answer for that night rests mostly on the modelled hours.
-- During a past night the line on the globe names the nearest of NOAA's maps, also at hours when the oval on it is modelled. Only the timeline tells them apart.
+- The timeline does not show where a past night's maps begin and end. The words beside the date change as you move along it. On 24 December the light after midnight in northern Sweden is the model's, and NOAA's maps were fading when they ended.
 - Text and controls keep their size on a 4K screen at normal density, and look small there.
 - `pipeline/stars.py` has not been run in its final form against Wikidata's live service, which was in an outage. The star file comes from an earlier, shorter query.
 
