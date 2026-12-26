@@ -1,14 +1,16 @@
-![Falling from orbit through the aurora to the sky over Stockholm in the storm of 20 January 2026](docs/flight.webp)
+![The sky over Kiruna at 19:30 on 24 December 2026, drawn from the maps NOAA published that evening](docs/kiruna.jpg)
 
 # Aurora Here
 
-Shows what tonight's aurora will look like from where you stand: which way to look, how high, how likely, and whether cloud, moonlight or twilight will hide it.
+See how tonight's aurora should look from where you stand, and whether cloud, moonlight or twilight will hide it.
 
 ```
 npm install && npm run dev
 ```
 
 Then open http://localhost:5313. It speaks English and Swedish (`?lang=sv`).
+
+![Falling from orbit through the aurora to the sky over Stockholm in the storm of 20 January 2026](docs/flight.webp)
 
 ## How it works
 
