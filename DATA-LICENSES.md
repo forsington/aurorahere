@@ -17,7 +17,11 @@ The code is MIT. The data below keeps its own terms. All of it allows commercial
 
 The [Finnish Meteorological Institute](https://en.ilmatieteenlaitos.fi/auroras-in-finland) and [SpaceWeatherLive](https://www.spaceweatherlive.com/en/help/the-kp-index.html) are only compared with, in `docs/calibration.md`, the README and `tests/calibration.test.ts`. A few single figures are quoted, with credit. No file of theirs is included.
 
-`public/icon.svg` was drawn for this project and is MIT, like the code. `public/og.jpg` and `docs/flight.webp` are pictures of this page, so what they show comes from the data and the typeface above.
+`public/icon.svg` was drawn for this project and is MIT, like the code. `public/og.jpg`, `docs/flight.webp` and `docs/kiruna.jpg` are pictures of this page, so what they show comes from the data and the typeface above.
+
+## The cloud forecast on a public site
+
+The cloud forecast comes from MET Norway, straight from each visitor's browser. [Their terms](https://api.met.no/doc/TermsOfService) must be "read, understood and accepted by a human in authority" before the service is used, so read them yourself first. They accept direct requests from a site with little traffic, but recommend a proxy there too, because MET Norway stores each visitor's IP address together with the place. Their FAQ allows commercial use and moderate traffic without one. A busier site must send all requests through a caching proxy of its own, whose address goes in `weatherUrl`, and stay under 20 requests a second in total. They want credit, which the info panel gives. No proxy is included. Without one the cloud forecast works until MET Norway slows the site down. After that the page says there is no cloud forecast, and the rest works as before.
 
 ## What was left out, and why
 

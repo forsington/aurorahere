@@ -37,7 +37,7 @@ test('the first "look" lies near NOAA\'s view line, above and below, at every re
     assert.ok(!insideOval(lat, lon), `${name} is a place the model speaks for`);
   }
   if (!process.env.TABLE) return;
-  // How often the page is the more generous one, for the README and the info panel.
+  // How often the page is the more generous one, for docs/calibration.md and the info panel.
   const places = [...choose().values()].filter((p) => !insideOval(p.lat, p.lon) && ['SE', 'NO', 'FI', 'DK', 'CA', 'US'].includes(p.cc))
     .map((p) => { const k = firstKp(p.lat, p.lon); return { ...p, off: Math.round((k.eye - k.noaa) * 20) / 20 }; });
   const nordic = (from: number, to: number) => places.filter((p) => ['SE', 'NO', 'FI'].includes(p.cc) && p.lat >= from && p.lat < to), land = (cc: string) => places.filter((p) => p.cc === cc);
@@ -68,7 +68,7 @@ test('nights in northern and southern Finland, beside what is seen there', () =>
   const kp = thirds();
   for (const [name, lat, lon, seen] of FMI) {
     const s = share(kp, lat, lon);
-    // Two bounds, stated in the README: the nights are up to 49 points off, always on the generous side,
+    // Two bounds, stated in docs/calibration.md: the nights are up to 49 points off, always on the generous side,
     // and what is seen lies between the share of dark hours and the share of nights, or within 10 points of that.
     assert.ok(Math.abs(s.all - seen) < 55, `${name}: ${s.all.toFixed(0)}% of nights, seen on ${seen}%`);
     assert.ok(seen > s.hours - 10 && seen < s.all + 10, `${name}: ${s.hours.toFixed(0)}% of hours, ${s.all.toFixed(0)}% of nights, seen on ${seen}%`);

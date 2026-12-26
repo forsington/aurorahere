@@ -2,6 +2,12 @@
 
 The rule for when the page says "look" is in the [README](../README.md#when-it-says-look). This page holds what it was tested against.
 
+## The 40%
+
+The light must be as bright as 1 kR over 40% of the sky.
+
+The 40% has no source of its own. It is the number that makes this model agree with NOAA's line both under the oval and far from it. An arc of 9 kR low in the north, as in Stockholm at Kp 5, could well be seen from a dark place with a free horizon. This page then says "it may show faintly", because NOAA's line says no.
+
 ## Against NOAA's view line
 
 The Kp from which each place first gets an answer, on a dark night without a Moon (`TABLE=1 node --test tests/calibration.test.ts`):
