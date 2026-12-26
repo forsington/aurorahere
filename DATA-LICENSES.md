@@ -15,7 +15,7 @@ The code is MIT. The data below keeps its own terms. All of it allows commercial
 | [JPL Horizons](https://ssd.jpl.nasa.gov/horizons/) | Reference values for the tests | Public, no restriction stated | Nothing |
 | [Schibsted Grotesk](https://github.com/schibsted/schibsted-grotesk) | The typeface | SIL Open Font License 1.1 | Keep the licence with the font: it is in `public/assets/schibsted-grotesk-LICENSE.txt`, copied from the font package, and the build puts it beside the font files in `dist/assets/` |
 
-The [Finnish Meteorological Institute](https://en.ilmatieteenlaitos.fi/auroras-in-finland) and [SpaceWeatherLive](https://www.spaceweatherlive.com/en/help/the-kp-index.html) are only compared with, in the README and `tests/calibration.test.ts`. A few single figures are quoted, with credit. No file of theirs is included.
+The [Finnish Meteorological Institute](https://en.ilmatieteenlaitos.fi/auroras-in-finland) and [SpaceWeatherLive](https://www.spaceweatherlive.com/en/help/the-kp-index.html) are only compared with, in `docs/calibration.md`, the README and `tests/calibration.test.ts`. A few single figures are quoted, with credit. No file of theirs is included.
 
 `public/icon.svg` was drawn for this project and is MIT, like the code. `public/og.jpg` and `docs/flight.webp` are pictures of this page, so what they show comes from the data and the typeface above.
 
