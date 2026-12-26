@@ -18,8 +18,6 @@ NOAA publishes a live map of the aurora. Most sites show that map. This one puts
 
 For every direction in your sky, the drawing follows the line of sight through the glowing layer, about 90 to 330 km up, goes down the magnetic field line from each point, and reads NOAA's value where it lands. Adding it all together, with the air in between, gives the brightness of that part of the sky.
 
-The answer in words, with its height and direction, and the numbers on the place pages come from a simpler calculation of the same light. The drawing is checked against it. The rules for it, and for the past nights, are in [docs/how-it-answers.md](docs/how-it-answers.md).
-
 NOAA's value is an average over about a hundred kilometres, and real aurora gathers in folded sheets and rays. So the light is shared out that way: one plain arc on a quiet night, rayed arcs when it is active, many folds in a storm. The sheets run along magnetic latitude and the rays along the field, which is why they meet above you when it is overhead. This is meant only to move the light about, and a switch in the info panel shows the plain average instead.
 
 The globe and the sky are the same scene: choosing a place moves the camera down through the layer to the ground.
@@ -28,11 +26,13 @@ Whether you can see it depends on what it competes with, so the Sun, the Moon an
 
 For the nights ahead there is no map, only NOAA's Kp forecast. The oval for a given Kp comes from a model fitted to 135 of NOAA's own maps, kept by the Internet Archive since 2020.
 
+The answer in words, with its height and direction, and the numbers on the place pages come from a simpler calculation of the same light. The drawing is checked against it. The rules for it, and for the past nights, are in [docs/how-it-answers.md](docs/how-it-answers.md).
+
 The info button says what is measured, what is modelled and what is forecast.
 
 ## How well it holds up
 
-The Sun and Moon agree with JPL's to within 0.02 degrees. The northern aurora, added up, comes within 1 GW of the 79 that NOAA states for the map tested. The edge of the oval lies within about a degree of NOAA's rule of thumb at Kp 3 to 9, but at Kp 1 it reaches about two degrees too far towards the equator. The light in the fitted oval is 8 to 16% below the mean of NOAA's maps. Kp is a three-hour figure and misses single bursts and lulls.
+The Sun and Moon agree with JPL's to within 0.02 degrees. The edge of the oval lies within about a degree of NOAA's rule of thumb at Kp 3 to 9, but at Kp 1 it reaches about two degrees too far towards the equator. The light in the fitted oval is 8 to 16% below the mean of NOAA's maps. Kp is a three-hour figure and misses single bursts and lulls.
 
 All checks, also those that came out worse, are in [docs/checks.md](docs/checks.md).
 
