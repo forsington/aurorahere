@@ -1,6 +1,6 @@
 # How it answers
 
-The short version is in the [README](../README.md#how-it-works).
+The short version is in the [README](../README.md#method).
 
 ## The light
 

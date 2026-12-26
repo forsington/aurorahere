@@ -1,6 +1,6 @@
 # How the answer was calibrated
 
-The rule for when the page says "look" is in the [README](../README.md#when-it-says-look). This page holds what it was tested against.
+The rule for when the page says "look" is in the [README](../README.md#limits). This page holds what it was tested against.
 
 ## The 40%
 
