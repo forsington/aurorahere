@@ -7,7 +7,7 @@
 //    map, so rays lean as they do in the sky and meet at the magnetic zenith.
 //
 // Where the light is, how bright and how high come from NOAA's model and the
-// height profile. The pattern only shares it out: see README, "Flaws".
+// height profile. The pattern only shares it out: see docs/flaws.md.
 import { EARTH_KM, MAG_AXES } from '../core/geo.ts';
 import { EXTINCTION, KR_PER_FLUX } from '../core/sky.ts';
 import { CAMERA, f } from './common.ts';

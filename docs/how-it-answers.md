@@ -1,6 +1,6 @@
 # How it answers
 
-The short version is in the [README](../README.md#method).
+The short version is in [method.md](method.md).
 
 ## The light
 

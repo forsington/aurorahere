@@ -2,6 +2,8 @@
 
 What was measured, and how it came out. How the limit for "look" was tested is in [calibration.md](calibration.md).
 
+The Sun and Moon agree with JPL's to within 0.02 degrees. The edge of the oval lies within about a degree of NOAA's rule of thumb at Kp 3 to 9, but at Kp 1 it reaches about two degrees too far towards the equator. The light in the fitted oval is 8 to 16% below the mean of NOAA's maps. Kp is a three-hour figure and misses single bursts and lulls.
+
 | Check | Result | From |
 | --- | --- | --- |
 | Sun and Moon against JPL Horizons, 4 places at 4 times | within 0.006 and 0.017 degrees | `npm test` |
