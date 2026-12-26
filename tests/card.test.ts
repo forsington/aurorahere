@@ -49,6 +49,8 @@ test('every page carries a whole card, and its addresses fit the site', async ()
       assert.equal(h.canonical.length, 0, where);
     }
   }
+  // The front page says what it is in the README's own sentence.
+  assert.ok(readFileSync(new URL('README.md', root), 'utf8').split('\n').includes(head(bare, '').tag('og:description')));
   assert.ok(existsSync(new URL('sitemap.xml', full)) && !existsSync(new URL('sitemap.xml', bare)));
   assert.doesNotMatch(readFileSync(new URL('sitemap.xml', full), 'utf8'), /aurorahere\/\//);
 });

@@ -1,7 +1,7 @@
 {
   "name": "aurorahere",
   "version": "1.0.0",
-  "description": "What tonight's aurora will look like from where you stand.",
+  "description": "See how tonight's aurora should look from where you stand.",
   "private": true,
   "type": "module",
   "license": "MIT",
