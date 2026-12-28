@@ -146,6 +146,8 @@ function checkCount(p: P, x: Row, text: string) {
   if (x.nights.all > 1.5 * days(kp - 0.5) + 0.5) throw new Error(`${p.name}: ${x.nights.all} nights in a hundred, but Kp ${kp} came on ${days(kp).toFixed(1)} days in a hundred`);
 }
 const shell = readFileSync(new URL('index.html', dist), 'utf8');
+// The analytics tag of the main page, for the lists of places, which have their own HTML.
+const beacon = (shell.match(/<!-- Cloudflare Web Analytics -->[\s\S]*?<!-- End Cloudflare Web Analytics -->/) ?? [''])[0];
 const urls: string[] = ['/'];
 const index: Record<'en' | 'sv', Map<string, string[]>> = { en: new Map(), sv: new Map() };
 
@@ -205,7 +207,7 @@ const LISTS = {
 for (const lang of ['en', 'sv'] as const) {
   const l = LISTS[lang], twin = LISTS[lang === 'en' ? 'sv' : 'en'];
   const body = [...index[lang]].sort((a, b) => a[0].localeCompare(b[0], lang)).map(([c, v]) => `<h2>${c}</h2><p>${v.join(', ')}</p>`).join('');
-  writeFileSync(new URL('.' + l.path + 'index.html', dist), `<!doctype html><html lang="${lang}"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><link rel="icon" href="${l.up}icon.svg"><title>${l.title}</title><meta name="description" content="${l.desc}">${card({ site, path: l.path, up: l.up, lang, title: l.title, desc: l.desc, alternates: alternates(l.path, lang, twin.path) })}<style>body{margin:0 auto;padding:32px 20px 60px;max-width:46rem;background:#07090d;color:#d6dfe8;font:17px/1.7 system-ui,sans-serif}h1{color:#eef2f6;font-size:30px;line-height:1.2}h2{font-size:17px;color:#eef2f6;margin:28px 0 0}p{margin:4px 0}a{color:inherit;text-decoration-color:#56616c;text-underline-offset:3px}nav{display:flex;gap:20px}</style><nav><a href="${l.up}${l.home}">Aurora Here</a><a href="${l.up}${twin.path.slice(1)}" hreflang="${lang === 'en' ? 'sv' : 'en'}">${l.other}</a></nav><h1>${l.title}</h1>${body}<p style="margin-top:40px">${l.places}: <a href="https://www.geonames.org/">GeoNames</a>, <a href="https://creativecommons.org/licenses/by/4.0/">CC BY 4.0</a>. ${l.changed}</p>`);
+  writeFileSync(new URL('.' + l.path + 'index.html', dist), `<!doctype html><html lang="${lang}"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><link rel="icon" href="${l.up}icon.svg"><title>${l.title}</title><meta name="description" content="${l.desc}">${card({ site, path: l.path, up: l.up, lang, title: l.title, desc: l.desc, alternates: alternates(l.path, lang, twin.path) })}<style>body{margin:0 auto;padding:32px 20px 60px;max-width:46rem;background:#07090d;color:#d6dfe8;font:17px/1.7 system-ui,sans-serif}h1{color:#eef2f6;font-size:30px;line-height:1.2}h2{font-size:17px;color:#eef2f6;margin:28px 0 0}p{margin:4px 0}a{color:inherit;text-decoration-color:#56616c;text-underline-offset:3px}nav{display:flex;gap:20px}</style><nav><a href="${l.up}${l.home}">Aurora Here</a><a href="${l.up}${twin.path.slice(1)}" hreflang="${lang === 'en' ? 'sv' : 'en'}">${l.other}</a></nav><h1>${l.title}</h1>${body}<p style="margin-top:40px">${l.places}: <a href="https://www.geonames.org/">GeoNames</a>, <a href="https://creativecommons.org/licenses/by/4.0/">CC BY 4.0</a>. ${l.changed}</p>${beacon}`);
   urls.push(l.path);
 }
 if (site) {
